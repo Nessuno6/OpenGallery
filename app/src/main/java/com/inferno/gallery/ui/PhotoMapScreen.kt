@@ -164,11 +164,6 @@ fun PhotoMapScreen(
     val isScanning = gpsScanState is GalleryViewModel.GpsScanState.Scanning
     val isDone = gpsScanState is GalleryViewModel.GpsScanState.Done || geotaggedMedia.isNotEmpty()
 
-    // Cluster state
-    val clusters = remember(geotaggedMedia) {
-        clusterPhotos(geotaggedMedia, clusterRadiusDeg = 0.01) // ~1km radius
-    }
-
     val numberFormat = remember { java.text.NumberFormat.getIntegerInstance() }
     val surfaceLowColor = MaterialTheme.colorScheme.surfaceContainerLow
     val surfaceLowArgb = surfaceLowColor.toArgb()
@@ -232,56 +227,214 @@ fun PhotoMapScreen(
                 media
             }
 
-            // Re-cluster based on filtered media
-            val displayClusters = remember(filteredMedia) {
-                clusterPhotos(filteredMedia, clusterRadiusDeg = 0.01)
+            // Current map zoom bucket & visible bounds (updated via DelayedMapListener — never during gesture frames)
+            var zoomBucket by remember { mutableIntStateOf(6) }
+            var viewportBounds by remember { mutableStateOf<BoundingBox?>(null) }
+            var hasInitialZoomed by remember { mutableStateOf(false) }
+
+            // Zoom-adaptive O(N) spatial grid clustering off the main thread, capped to 45 visible markers
+            var displayClusters by remember { mutableStateOf<List<PhotoCluster>>(emptyList()) }
+            LaunchedEffect(filteredMedia, zoomBucket, viewportBounds) {
+                val computed = withContext(Dispatchers.Default) {
+                    clusterPhotosFast(
+                        photos = filteredMedia,
+                        zoomLevel = zoomBucket,
+                        viewport = viewportBounds,
+                        maxClusters = 45
+                    )
+                }
+                displayClusters = computed
             }
 
-            // Group filtered items by date with place names
-            val groupedMedia = remember(filteredMedia, placeNameByMediaId) {
-                val list = mutableListOf<GalleryListItem>()
-                var lastHeader: String? = null
-                filteredMedia.forEach { item ->
-                    val header = formatGroupHeader(item.dateAdded)
-                    if (header != lastHeader) {
-                        list.add(GalleryListItem.Header(title = header, id = item.id))
-                        lastHeader = header
+            // Group filtered items by date on Default dispatcher (never block UI thread for 4,000+ photos)
+            var groupedMedia by remember { mutableStateOf<List<GalleryListItem>>(emptyList()) }
+            LaunchedEffect(filteredMedia) {
+                groupedMedia = withContext(Dispatchers.Default) {
+                    val list = ArrayList<GalleryListItem>(filteredMedia.size + 64)
+                    var lastHeader: String? = null
+                    filteredMedia.forEach { item ->
+                        val header = formatGroupHeader(item.dateAdded)
+                        if (header != lastHeader) {
+                            list.add(GalleryListItem.Header(title = header, id = item.id))
+                            lastHeader = header
+                        }
+                        list.add(GalleryListItem.Item(item))
                     }
-                    list.add(GalleryListItem.Item(item))
+                    list
                 }
-                list
             }
 
             // Grid state
             val gridState = rememberLazyGridState()
 
-            val clusterBitmaps = remember { mutableStateMapOf<String, Bitmap>() }
+            // Non-Compose bitmap & marker drawable caches (mutations NEVER trigger full Compose recomposition)
+            val thumbCache = remember { android.util.LruCache<String, Bitmap>(96) }
+            val markerDrawableCache = remember { android.util.LruCache<String, Pair<BitmapDrawable, Float>>(128) }
+            val activeClusterMarkers = remember { mutableListOf<Marker>() }
 
-            // Preload cluster cover thumbnails
-            LaunchedEffect(displayClusters) {
-                displayClusters.forEach { cluster ->
-                    val firstItem = cluster.items.firstOrNull()
-                    if (firstItem != null && !clusterBitmaps.containsKey(firstItem.id)) {
-                        launch(Dispatchers.IO) {
-                            try {
-                                val loader = coil3.SingletonImageLoader.get(context)
-                                val request = ImageRequest.Builder(context)
-                                    .data(firstItem.resolvedUri)
-                                    .size(160, 160)
-                                    .precision(Precision.EXACT)
-                                    .allowHardware(false)
-                                    .build()
-                                val result = loader.execute(request)
-                                val image = (result as? coil3.request.SuccessResult)?.image
-                                val bitmap = when (image) {
-                                    is BitmapImage -> ensureSoftwareBitmap(image.bitmap)
-                                    is DrawableImage -> drawableToBitmap(image.drawable)
-                                    else -> null
+            // Cleanly detach osmdroid MapView when leaving PhotoMapScreen
+            DisposableEffect(Unit) {
+                onDispose {
+                    runCatching {
+                        mapView?.onPause()
+                        mapView?.onDetach()
+                    }
+                    mapView = null
+                }
+            }
+
+            // Incremental off-main-thread marker rendering: zero bitmap allocation inside AndroidView.update!
+            LaunchedEffect(
+                displayClusters,
+                mapView,
+                placeNameByMediaId,
+                surfaceLowArgb,
+                primaryContainerArgb,
+                onPrimaryContainerArgb,
+                outlineVarArgb,
+                onSurfaceArgb
+            ) {
+                val map = mapView ?: return@LaunchedEffect
+                val density = context.resources.displayMetrics.density
+
+                // 1. Build placeholder / cached-thumbnail drawables off the main thread
+                val builtEntries = withContext(Dispatchers.Default) {
+                    displayClusters.map { cluster ->
+                        val count = cluster.items.size
+                        val firstItem = cluster.items.firstOrNull()
+                        val cachedThumb = firstItem?.let { thumbCache.get(it.id) }
+                        val placeName = if (count > 1) {
+                            firstItem?.let { placeNameByMediaId[it.id.toLong()] }
+                                ?.takeIf { !it.startsWith("Location (") }
+                        } else null
+                        val cacheKey = "${firstItem?.id}_${count}_${placeName}_${cachedThumb != null}_${surfaceLowArgb}"
+                        val cachedDrawable = markerDrawableCache.get(cacheKey) ?: run {
+                            val pair = buildClusterDrawable(
+                                resources = context.resources,
+                                bitmap = cachedThumb,
+                                count = count,
+                                density = density,
+                                surfaceLowArgb = surfaceLowArgb,
+                                primaryContainerArgb = primaryContainerArgb,
+                                onPrimaryContainerArgb = onPrimaryContainerArgb,
+                                outlineVarArgb = outlineVarArgb,
+                                onSurfaceArgb = onSurfaceArgb,
+                                placeName = placeName
+                            )
+                            markerDrawableCache.put(cacheKey, pair)
+                            pair
+                        }
+                        Triple(cluster, cachedDrawable, cachedThumb == null && firstItem != null)
+                    }
+                }
+
+                // 2. Swap overlays cleanly once on Main thread
+                map.overlays.removeAll(activeClusterMarkers)
+                activeClusterMarkers.clear()
+
+                val needsThumbLoad = mutableListOf<Pair<Marker, PhotoCluster>>()
+                builtEntries.forEach { (cluster, drawablePair, needsThumb) ->
+                    val count = cluster.items.size
+                    val marker = Marker(map).apply {
+                        position = cluster.center
+                        title = resources.getString(
+                            if (count == 1) R.string.photo_count_single else R.string.photo_count_multiple,
+                            count
+                        )
+                        setAnchor(Marker.ANCHOR_CENTER, drawablePair.second)
+                        icon = drawablePair.first
+                        setOnMarkerClickListener { _, _ ->
+                            val clusterItems = cluster.items
+                            if (clusterItems.size <= 1) {
+                                map.controller.animateTo(cluster.center)
+                                map.controller.setZoom(17.0)
+                            } else {
+                                val lats = clusterItems.mapNotNull { it.latitude }
+                                val lons = clusterItems.mapNotNull { it.longitude }
+                                if (lats.isNotEmpty() && lons.isNotEmpty()) {
+                                    val padding = 0.003
+                                    val boundingBox = BoundingBox(
+                                        lats.max() + padding, lons.max() + padding,
+                                        lats.min() - padding, lons.min() - padding
+                                    )
+                                    map.post { map.zoomToBoundingBox(boundingBox, true, 60) }
                                 }
-                                if (bitmap != null) {
-                                    clusterBitmaps[firstItem.id] = bitmap
-                                }
-                            } catch (_: Exception) {}
+                            }
+                            val targetItem = clusterItems.firstOrNull()
+                            focusedItemFromMarker = targetItem
+                            val targetId = targetItem?.id
+                            val idx = groupedMedia.indexOfFirst {
+                                (it as? GalleryListItem.Item)?.galleryItem?.id == targetId
+                            }
+                            if (idx >= 0) {
+                                coroutineScope.launch { gridState.animateScrollToItem(idx) }
+                            }
+                            true
+                        }
+                    }
+                    activeClusterMarkers.add(marker)
+                    map.overlays.add(marker)
+                    if (needsThumb) {
+                        needsThumbLoad.add(marker to cluster)
+                    }
+                }
+                focusedMarker?.let {
+                    map.overlays.remove(it)
+                    map.overlays.add(it)
+                }
+                map.invalidate()
+
+                // 3. Load missing thumbnails for ONLY the <=45 visible markers in small IO batches,
+                // updating each individual Marker icon in place (zero recomposition, zero overlay clears)
+                if (needsThumbLoad.isNotEmpty()) {
+                    val loader = coil3.SingletonImageLoader.get(context)
+                    for (batch in needsThumbLoad.chunked(6)) {
+                        val updatedBatch = withContext(Dispatchers.IO) {
+                            batch.mapNotNull { (marker, cluster) ->
+                                val firstItem = cluster.items.firstOrNull() ?: return@mapNotNull null
+                                val thumb = thumbCache.get(firstItem.id) ?: try {
+                                    val req = ImageRequest.Builder(context)
+                                        .data(firstItem.resolvedUri)
+                                        .size(128, 128)
+                                        .precision(Precision.EXACT)
+                                        .allowHardware(false)
+                                        .build()
+                                    val img = (loader.execute(req) as? coil3.request.SuccessResult)?.image
+                                    val bmp = when (img) {
+                                        is BitmapImage -> ensureSoftwareBitmap(img.bitmap)
+                                        is DrawableImage -> drawableToBitmap(img.drawable)
+                                        else -> null
+                                    }
+                                    bmp?.also { thumbCache.put(firstItem.id, it) }
+                                } catch (_: Exception) { null }
+                                if (thumb == null) return@mapNotNull null
+                                val count = cluster.items.size
+                                val placeName = if (count > 1) {
+                                    placeNameByMediaId[firstItem.id.toLong()]
+                                        ?.takeIf { !it.startsWith("Location (") }
+                                } else null
+                                val cacheKey = "${firstItem.id}_${count}_${placeName}_true_${surfaceLowArgb}"
+                                val pair = markerDrawableCache.get(cacheKey) ?: buildClusterDrawable(
+                                    resources = context.resources,
+                                    bitmap = thumb,
+                                    count = count,
+                                    density = density,
+                                    surfaceLowArgb = surfaceLowArgb,
+                                    primaryContainerArgb = primaryContainerArgb,
+                                    onPrimaryContainerArgb = onPrimaryContainerArgb,
+                                    outlineVarArgb = outlineVarArgb,
+                                    onSurfaceArgb = onSurfaceArgb,
+                                    placeName = placeName
+                                ).also { markerDrawableCache.put(cacheKey, it) }
+                                marker to pair
+                            }
+                        }
+                        if (updatedBatch.isNotEmpty()) {
+                            updatedBatch.forEach { (marker, pair) ->
+                                marker.setAnchor(Marker.ANCHOR_CENTER, pair.second)
+                                marker.icon = pair.first
+                            }
+                            map.invalidate()
                         }
                     }
                 }
@@ -425,32 +578,36 @@ fun PhotoMapScreen(
                 mapView?.invalidate()
             }
 
-            // Zoom to place when filter changes
-            LaunchedEffect(selectedPlace, filteredMedia) {
+            // Fit map bounds once on initial load, and whenever user explicitly switches selectedPlace
+            LaunchedEffect(selectedPlace, mapView, filteredMedia.isNotEmpty()) {
                 val map = mapView ?: return@LaunchedEffect
-                if (selectedPlace != null && filteredMedia.isNotEmpty()) {
-                    val lats = filteredMedia.mapNotNull { it.latitude }
-                    val lons = filteredMedia.mapNotNull { it.longitude }
-                    if (lats.isNotEmpty() && lons.isNotEmpty()) {
-                        val padding = 0.005
-                        map.post {
-                            map.zoomToBoundingBox(
-                                BoundingBox(lats.max() + padding, lons.max() + padding, lats.min() - padding, lons.min() - padding),
-                                true, 80
-                            )
+                if (filteredMedia.isEmpty()) return@LaunchedEffect
+                if (selectedPlace != null || !hasInitialZoomed) {
+                    val box = withContext(Dispatchers.Default) {
+                        var minLat = Double.MAX_VALUE
+                        var maxLat = -Double.MAX_VALUE
+                        var minLon = Double.MAX_VALUE
+                        var maxLon = -Double.MAX_VALUE
+                        var any = false
+                        for (item in filteredMedia) {
+                            val la = item.latitude ?: continue
+                            val lo = item.longitude ?: continue
+                            if (la < minLat) minLat = la
+                            if (la > maxLat) maxLat = la
+                            if (lo < minLon) minLon = lo
+                            if (lo > maxLon) maxLon = lo
+                            any = true
+                        }
+                        if (!any) null else {
+                            val pad = if (selectedPlace != null) 0.005 else 0.04
+                            BoundingBox(maxLat + pad, maxLon + pad, minLat - pad, minLon - pad)
                         }
                     }
-                } else if (selectedPlace == null && displayClusters.isNotEmpty()) {
-                    val points = displayClusters.map { it.center }
-                    val padding = 0.02
-                    map.post {
-                        map.zoomToBoundingBox(
-                            BoundingBox(
-                                points.maxOf { it.latitude } + padding, points.maxOf { it.longitude } + padding,
-                                points.minOf { it.latitude } - padding, points.minOf { it.longitude } - padding
-                            ),
-                            true, 80
-                        )
+                    if (box != null) {
+                        hasInitialZoomed = true
+                        map.post {
+                            runCatching { map.zoomToBoundingBox(box, selectedPlace != null, 80) }
+                        }
                     }
                 }
             }
@@ -695,123 +852,33 @@ fun PhotoMapScreen(
                             MapView(ctx).apply {
                                 setTileSource(if (isDarkSurface) darkTileSource else TileSourceFactory.MAPNIK)
                                 setMultiTouchControls(true)
-                                controller.setZoom(15.0)
+                                isTilesScaledToDpi = true
+                                controller.setZoom(6.0)
                                 zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
+                                addMapListener(
+                                    org.osmdroid.events.DelayedMapListener(
+                                        object : org.osmdroid.events.MapListener {
+                                            override fun onScroll(event: org.osmdroid.events.ScrollEvent?): Boolean {
+                                                val z = zoomLevelDouble.roundToInt().coerceIn(2, 18)
+                                                if (z != zoomBucket) zoomBucket = z
+                                                viewportBounds = boundingBox
+                                                return false
+                                            }
+                                            override fun onZoom(event: org.osmdroid.events.ZoomEvent?): Boolean {
+                                                val z = zoomLevelDouble.roundToInt().coerceIn(2, 18)
+                                                if (z != zoomBucket) zoomBucket = z
+                                                viewportBounds = boundingBox
+                                                return false
+                                            }
+                                        },
+                                        180L
+                                    )
+                                )
+                                onResume()
                                 mapView = this
                             }
                         },
-                        update = { map ->
-                            map.overlays.clear()
-
-                            // Render cluster & single-photo markers with circular thumbnails
-                            displayClusters.forEach { cluster ->
-                                val count = cluster.items.size
-                                val marker = Marker(map)
-                                marker.position = cluster.center
-                                marker.title = resources.getString(
-                                    if (count == 1) R.string.photo_count_single else R.string.photo_count_multiple,
-                                    count
-                                )
-
-                                val density = resources.displayMetrics.density
-                                val firstItem = cluster.items.firstOrNull()
-                                val bitmap = firstItem?.let { clusterBitmaps[it.id] }
-
-                                if (count == 1) {
-                                    val singleBitmap = if (bitmap != null) {
-                                        createCircularMarkerBitmap(
-                                            bitmap = bitmap,
-                                            sizePx = (42 * density).toInt(),
-                                            ringColor = surfaceLowArgb,
-                                            ringWidthPx = 2f * density
-                                        )
-                                    } else {
-                                        createDefaultMarkerBitmap(
-                                            sizePx = (36 * density).toInt(),
-                                            fillColor = primaryContainerArgb,
-                                            ringColor = surfaceLowArgb,
-                                            ringWidthPx = 2f * density
-                                        )
-                                    }
-                                    marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                                    marker.icon = BitmapDrawable(context.resources, singleBitmap)
-                                } else {
-                                    val sizeDp = (46 + minOf(count * 2, 18)).coerceAtMost(64)
-                                    val sizePx = (sizeDp * density).toInt()
-                                    val placeName = firstItem?.let { placeNameByMediaId[it.id.toLong()] }
-                                        ?.takeIf { !it.startsWith("Location (") }
-                                    val (markerBitmap, anchorY) = createClusterMarkerBitmap(
-                                        bitmap = bitmap,
-                                        count = count,
-                                        sizePx = sizePx,
-                                        density = density,
-                                        badgeColor = primaryContainerArgb,
-                                        badgeTextColor = onPrimaryContainerArgb,
-                                        ringColor = surfaceLowArgb,
-                                        pillBgColor = surfaceLowArgb,
-                                        pillBorderColor = outlineVarArgb,
-                                        pillTextColor = onSurfaceArgb,
-                                        labelText = placeName
-                                    )
-                                    marker.setAnchor(Marker.ANCHOR_CENTER, anchorY)
-                                    marker.icon = BitmapDrawable(context.resources, markerBitmap)
-                                }
-
-                                marker.setOnMarkerClickListener { _, _ ->
-                                    val clusterItems = cluster.items
-                                    if (clusterItems.size <= 1) {
-                                        map.controller.animateTo(cluster.center)
-                                        map.controller.setZoom(17.0)
-                                    } else {
-                                        val lats = clusterItems.mapNotNull { it.latitude }
-                                        val lons = clusterItems.mapNotNull { it.longitude }
-                                        if (lats.isNotEmpty() && lons.isNotEmpty()) {
-                                            val padding = 0.003
-                                            val boundingBox = BoundingBox(
-                                                lats.max() + padding, lons.max() + padding,
-                                                lats.min() - padding, lons.min() - padding
-                                            )
-                                            map.post { map.zoomToBoundingBox(boundingBox, true, 60) }
-                                        }
-                                    }
-                                    // Bi-directional sync: marker → grid scroll
-                                    val targetItem = clusterItems.firstOrNull()
-                                    focusedItemFromMarker = targetItem
-                                    val targetId = targetItem?.id
-                                    val idx = groupedMedia.indexOfFirst {
-                                        (it as? GalleryListItem.Item)?.galleryItem?.id == targetId
-                                    }
-                                    if (idx >= 0) {
-                                        coroutineScope.launch { gridState.animateScrollToItem(idx) }
-                                    }
-                                    true
-                                }
-                                map.overlays.add(marker)
-                            }
-
-                            // Keep focused marker on top
-                            focusedMarker?.let { map.overlays.add(it) }
-
-                            // Initial zoom to fit clusters
-                            if (displayClusters.isNotEmpty() && focusedMarker == null) {
-                                try {
-                                    val points = displayClusters.map { it.center }
-                                    val minLat = points.minOf { it.latitude }
-                                    val maxLat = points.maxOf { it.latitude }
-                                    val minLon = points.minOf { it.longitude }
-                                    val maxLon = points.maxOf { it.longitude }
-                                    val padding = 0.02
-                                    map.post {
-                                        map.zoomToBoundingBox(
-                                            BoundingBox(maxLat + padding, maxLon + padding, minLat - padding, minLon - padding),
-                                            true, 80
-                                        )
-                                    }
-                                } catch (_: Exception) {}
-                            }
-
-                            map.invalidate()
-                        },
+                        update = { /* Markers & tile source are managed incrementally via LaunchedEffect; zero per-recomposition work */ },
                         modifier = Modifier.fillMaxSize()
                     )
 
@@ -1223,52 +1290,115 @@ private fun createDefaultMarkerBitmap(
     return output
 }
 
-// ── Clustering ──
+// ── O(N) Zoom-Adaptive Spatial Grid Clustering + Viewport Culling ──
 
-private fun clusterPhotos(
+private fun buildClusterDrawable(
+    resources: android.content.res.Resources,
+    bitmap: Bitmap?,
+    count: Int,
+    density: Float,
+    surfaceLowArgb: Int,
+    primaryContainerArgb: Int,
+    onPrimaryContainerArgb: Int,
+    outlineVarArgb: Int,
+    onSurfaceArgb: Int,
+    placeName: String?
+): Pair<BitmapDrawable, Float> {
+    return if (count == 1) {
+        val singleBitmap = if (bitmap != null) {
+            createCircularMarkerBitmap(
+                bitmap = bitmap,
+                sizePx = (42 * density).toInt(),
+                ringColor = surfaceLowArgb,
+                ringWidthPx = 2f * density
+            )
+        } else {
+            createDefaultMarkerBitmap(
+                sizePx = (36 * density).toInt(),
+                fillColor = primaryContainerArgb,
+                ringColor = surfaceLowArgb,
+                ringWidthPx = 2f * density
+            )
+        }
+        BitmapDrawable(resources, singleBitmap) to Marker.ANCHOR_CENTER
+    } else {
+        val sizeDp = (46 + minOf(count * 2, 18)).coerceAtMost(64)
+        val sizePx = (sizeDp * density).toInt()
+        val (markerBitmap, anchorY) = createClusterMarkerBitmap(
+            bitmap = bitmap,
+            count = count,
+            sizePx = sizePx,
+            density = density,
+            badgeColor = primaryContainerArgb,
+            badgeTextColor = onPrimaryContainerArgb,
+            ringColor = surfaceLowArgb,
+            pillBgColor = surfaceLowArgb,
+            pillBorderColor = outlineVarArgb,
+            pillTextColor = onSurfaceArgb,
+            labelText = placeName
+        )
+        BitmapDrawable(resources, markerBitmap) to anchorY
+    }
+}
+
+private fun clusterPhotosFast(
     photos: List<GalleryItem>,
-    clusterRadiusDeg: Double
+    zoomLevel: Int,
+    viewport: BoundingBox?,
+    maxClusters: Int = 45
 ): List<PhotoCluster> {
     if (photos.isEmpty()) return emptyList()
 
-    val geoPhotos = photos.filter { it.latitude != null && it.longitude != null }
-    if (geoPhotos.isEmpty()) return emptyList()
+    // Scale grid cell size dynamically with zoom level (~60dp on screen at any zoom)
+    val cellDeg = (360.0 / 2.0.pow(zoomLevel.coerceIn(2, 18).toDouble())) * 0.28
+    val safeCell = cellDeg.coerceIn(0.0005, 8.0)
 
-    val assigned = BooleanArray(geoPhotos.size)
-    val clusters = mutableListOf<PhotoCluster>()
+    // Viewport culling with 25% margin so panning smoothly reveals nearby markers
+    val useViewport = viewport != null && zoomLevel >= 5 &&
+        viewport.latNorth > viewport.latSouth &&
+        viewport.lonEast > viewport.lonWest
+    val latMargin = if (useViewport) (viewport!!.latNorth - viewport.latSouth) * 0.25 else 0.0
+    val lonMargin = if (useViewport) (viewport!!.lonEast - viewport.lonWest) * 0.25 else 0.0
+    val minLat = if (useViewport) viewport!!.latSouth - latMargin else -90.0
+    val maxLat = if (useViewport) viewport!!.latNorth + latMargin else 90.0
+    val minLon = if (useViewport) viewport!!.lonWest - lonMargin else -180.0
+    val maxLon = if (useViewport) viewport!!.lonEast + lonMargin else 180.0
 
-    for (i in geoPhotos.indices) {
-        if (assigned[i]) continue
+    class CellAcc(
+        var latSum: Double = 0.0,
+        var lonSum: Double = 0.0,
+        val items: MutableList<GalleryItem> = ArrayList()
+    )
 
-        val centerLat = geoPhotos[i].latitude!!
-        val centerLon = geoPhotos[i].longitude!!
-        val clusterItems = mutableListOf(geoPhotos[i])
-        assigned[i] = true
-
-        for (j in i + 1 until geoPhotos.size) {
-            if (assigned[j]) continue
-            val lat = geoPhotos[j].latitude!!
-            val lon = geoPhotos[j].longitude!!
-            val dist = sqrt((centerLat - lat).pow(2) + (centerLon - lon).pow(2))
-            if (dist <= clusterRadiusDeg) {
-                clusterItems.add(geoPhotos[j])
-                assigned[j] = true
-            }
-        }
-
-        val avgLat = clusterItems.mapNotNull { it.latitude }.average()
-        val avgLon = clusterItems.mapNotNull { it.longitude }.average()
-
-        clusters.add(
-            PhotoCluster(
-                center = GeoPoint(avgLat, avgLon),
-                items = clusterItems.sortedByDescending { it.dateAdded },
-                radius = clusterRadiusDeg
-            )
-        )
+    val cells = HashMap<Long, CellAcc>(64)
+    for (photo in photos) {
+        val lat = photo.latitude ?: continue
+        val lon = photo.longitude ?: continue
+        if (useViewport && (lat < minLat || lat > maxLat || lon < minLon || lon > maxLon)) continue
+        val gx = floor((lat + 90.0) / safeCell).toLong()
+        val gy = floor((lon + 180.0) / safeCell).toLong()
+        val key = (gx shl 32) or (gy and 0xFFFFFFFFL)
+        val acc = cells.getOrPut(key) { CellAcc() }
+        acc.latSum += lat
+        acc.lonSum += lon
+        acc.items.add(photo)
     }
 
-    return clusters.sortedByDescending { it.items.size }
-}
+    if (cells.isEmpty() && useViewport) {
+        // Fallback without viewport filter if user panned far away from all photos
+        return clusterPhotosFast(photos, zoomLevel, viewport = null, maxClusters = maxClusters)
+    }
 
-// (Cluster marker rendering now uses createClusterMarkerBitmap above)
+    return cells.values
+        .sortedByDescending { it.items.size }
+        .take(maxClusters)
+        .map { acc ->
+            val count = acc.items.size
+            // Keep items newest-first (geotaggedMedia is already sorted dateAdded DESC, so O(1))
+            PhotoCluster(
+                center = GeoPoint(acc.latSum / count, acc.lonSum / count),
+                items = acc.items,
+                radius = safeCell
+            )
+        }
+}

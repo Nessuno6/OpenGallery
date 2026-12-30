@@ -1348,15 +1348,22 @@ private fun OneUiMapPreviewCard(
                     isClickable = false
                     isFocusable = false
                     isEnabled = false
-                    controller.setZoom(if (hasExactGeo) 13.0 else 4.0)
+                    val z = if (hasExactGeo) 13.0 else 4.0
+                    controller.setZoom(z)
                     controller.setCenter(org.osmdroid.util.GeoPoint(lat, lon))
+                    tag = Triple(lat, lon, z)
                     onResume()
                     mapViewRef.value = this
                 }
             },
             update = { mv ->
-                mv.controller.setZoom(if (hasExactGeo) 13.0 else 4.0)
-                mv.controller.setCenter(org.osmdroid.util.GeoPoint(lat, lon))
+                val z = if (hasExactGeo) 13.0 else 4.0
+                val target = Triple(lat, lon, z)
+                if (mv.tag != target) {
+                    mv.tag = target
+                    mv.controller.setZoom(z)
+                    mv.controller.setCenter(org.osmdroid.util.GeoPoint(lat, lon))
+                }
             },
             modifier = Modifier.fillMaxSize()
         )
