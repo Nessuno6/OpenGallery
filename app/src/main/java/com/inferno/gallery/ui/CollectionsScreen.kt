@@ -1339,11 +1339,37 @@ private fun OneUiMapPreviewCard(
         androidx.compose.ui.viewinterop.AndroidView(
             factory = { ctx ->
                 runCatching {
-                    org.osmdroid.config.Configuration.getInstance().userAgentValue = ctx.packageName
+                    org.osmdroid.config.Configuration.getInstance().apply {
+                        userAgentValue = ctx.packageName
+                        osmdroidBasePath = ctx.cacheDir
+                        osmdroidTileCache = java.io.File(ctx.cacheDir, "osmdroid")
+                        tileDownloadThreads = 6
+                    }
                 }
+                val voyagerTiles = org.osmdroid.tileprovider.tilesource.XYTileSource(
+                    if (c.isDark) "CartoDB_Dark" else "CartoDB_Voyager",
+                    0,
+                    19,
+                    256,
+                    ".png",
+                    if (c.isDark) {
+                        arrayOf(
+                            "https://a.basemaps.cartocdn.com/dark_all/",
+                            "https://b.basemaps.cartocdn.com/dark_all/",
+                            "https://c.basemaps.cartocdn.com/dark_all/"
+                        )
+                    } else {
+                        arrayOf(
+                            "https://a.basemaps.cartocdn.com/rastertiles/voyager/",
+                            "https://b.basemaps.cartocdn.com/rastertiles/voyager/",
+                            "https://c.basemaps.cartocdn.com/rastertiles/voyager/"
+                        )
+                    }
+                )
                 org.osmdroid.views.MapView(ctx).apply {
-                    setTileSource(org.osmdroid.tileprovider.tilesource.TileSourceFactory.MAPNIK)
+                    setTileSource(voyagerTiles)
                     setMultiTouchControls(false)
+                    isTilesScaledToDpi = true
                     zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
                     isClickable = false
                     isFocusable = false

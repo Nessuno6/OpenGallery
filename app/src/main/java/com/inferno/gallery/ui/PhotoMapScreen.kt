@@ -1,106 +1,150 @@
 package com.inferno.gallery.ui
 
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
-import android.net.Uri
-import com.inferno.gallery.ui.utils.cachedDateTimeFormatter
-import androidx.compose.animation.core.*
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import kotlinx.coroutines.delay
-import androidx.compose.foundation.BorderStroke
+import android.util.LruCache
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.BottomSheetScaffold
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberBottomSheetScaffoldState
+import androidx.compose.material3.rememberStandardBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.BitmapImage
 import coil3.DrawableImage
 import coil3.compose.AsyncImage
-import coil3.request.*
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.request.crossfade
 import coil3.size.Precision
+import com.inferno.gallery.R
 import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiDimens
 import com.inferno.gallery.ui.oneui.OneUiIcons
-import com.inferno.gallery.ui.oneui.OneUiShapes
+import com.inferno.gallery.ui.oneui.OneUiMenuItem
+import com.inferno.gallery.ui.oneui.OneUiPopupMenu
 import com.inferno.gallery.ui.oneui.RecoilKind
 import com.inferno.gallery.ui.oneui.oneUiGlassFallback
 import com.inferno.gallery.ui.oneui.recoilClickable
-import com.inferno.gallery.ui.theme.ShapeEdgeTop
+import com.inferno.gallery.ui.utils.cachedDateTimeFormatter
 import com.inferno.gallery.ui.utils.haptickClickable
+import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.osmdroid.config.Configuration
+import org.osmdroid.events.DelayedMapListener
+import org.osmdroid.events.MapEventsReceiver
+import org.osmdroid.events.MapListener
+import org.osmdroid.events.ScrollEvent
+import org.osmdroid.events.ZoomEvent
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
-import kotlin.math.*
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
-import com.inferno.gallery.R
-import androidx.compose.ui.graphics.vector.ImageVector
-
-
-// ── Data Classes ──
+import java.io.File
+import java.text.NumberFormat
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 data class PhotoCluster(
+    val id: String,
     val center: GeoPoint,
     val items: List<GalleryItem>,
-    val radius: Double // in degrees
+    val radius: Double
 )
 
-// Helper to format date headers
-private fun formatGroupHeader(
+private fun formatSamsungMapDate(
     dateAddedSeconds: Long,
     todayLabel: String = "Today",
     yesterdayLabel: String = "Yesterday"
 ): String {
-    val timeMs = dateAddedSeconds * 1000L
-    val itemDate = java.time.Instant.ofEpochMilli(timeMs)
+    val itemDate = java.time.Instant.ofEpochMilli(dateAddedSeconds * 1000L)
         .atZone(java.time.ZoneId.systemDefault())
         .toLocalDate()
-
     val today = java.time.LocalDate.now()
     val yesterday = today.minusDays(1)
-    val formatter = cachedDateTimeFormatter("MMMM d, yyyy")
-
     return when (itemDate) {
         today -> todayLabel
         yesterday -> yesterdayLabel
-        else -> itemDate.format(formatter)
+        else -> {
+            val pattern = if (itemDate.year == today.year) "d MMM" else "d MMM yyyy"
+            itemDate.format(cachedDateTimeFormatter(pattern))
+        }
     }
 }
 
-// Ensure a bitmap is software-renderable (hardware bitmaps crash on Canvas draw)
 private fun ensureSoftwareBitmap(bitmap: Bitmap): Bitmap {
     if (bitmap.config == Bitmap.Config.HARDWARE) {
         return bitmap.copy(Bitmap.Config.ARGB_8888, false)
@@ -109,35 +153,29 @@ private fun ensureSoftwareBitmap(bitmap: Bitmap): Bitmap {
     return bitmap
 }
 
-// Helper to convert drawable to bitmap safely (always returns a software bitmap)
 private fun drawableToBitmap(drawable: Drawable): Bitmap {
     if (drawable is BitmapDrawable) {
-        val bmp = drawable.bitmap
-        if (bmp != null) {
-            // Hardware bitmaps cannot be drawn onto a software Canvas;
-            // copy to a software-config bitmap when needed.
-            if (bmp.config == Bitmap.Config.HARDWARE) {
-                return bmp.copy(Bitmap.Config.ARGB_8888, false)
-                    ?: Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-            }
-            return bmp
-        }
+        drawable.bitmap?.let { return ensureSoftwareBitmap(it) }
     }
-    
-    val bitmap = if (drawable.intrinsicWidth <= 0 || drawable.intrinsicHeight <= 0) {
-        Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-    } else {
-        Bitmap.createBitmap(drawable.intrinsicWidth, drawable.intrinsicHeight, Bitmap.Config.ARGB_8888)
-    }
-    
+    val w = drawable.intrinsicWidth.coerceAtLeast(1)
+    val h = drawable.intrinsicHeight.coerceAtLeast(1)
+    val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    drawable.setBounds(0, 0, canvas.width, canvas.height)
+    drawable.setBounds(0, 0, w, h)
     drawable.draw(canvas)
     return bitmap
 }
 
-// ── Main Screen ──
-
+/**
+ * Samsung Gallery One UI 9 Photo Map:
+ * - Clean CartoDB Voyager (Light) / Dark Matter (Dark) fast CDN tiles.
+ * - Minimal two-island floating top chrome: `<` circle top-left + `⋮` circle top-right.
+ * - Rounded-square photo cluster markers with white border + centered bold white count
+ *   (and `#387AFF` accent border + enlarged 64dp card when selected; zero overlapping text pills).
+ * - Non-overlapping zoom-adaptive O(N) spatial grid clustering + viewport culling (max 36 markers).
+ * - Minimal Samsung bottom sheet: centered drag handle + `N items` header, expanding to
+ *   date + place headers with a crisp square photo grid.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PhotoMapScreen(
@@ -146,133 +184,168 @@ fun PhotoMapScreen(
     onBackClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val resources = androidx.compose.ui.platform.LocalResources.current
+    val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
+    val c = OneUi.colors
     val gpsScanState by galleryViewModel.gpsScanState.collectAsState()
     val geotaggedMedia by galleryViewModel.geotaggedMedia.collectAsState()
+    val placeNameByMediaId by galleryViewModel.placeNameByMediaId.collectAsState()
 
-    // Initialize osmdroid config
+    // Fast tile download & generous disk cache for osmdroid
     LaunchedEffect(Unit) {
-        Configuration.getInstance().userAgentValue = context.packageName
-        Configuration.getInstance().osmdroidBasePath = context.cacheDir
-        Configuration.getInstance().osmdroidTileCache = java.io.File(context.cacheDir, "osmdroid")
-        // Load existing geotagged media first, then scan for new GPS data
+        Configuration.getInstance().apply {
+            userAgentValue = context.packageName
+            osmdroidBasePath = context.cacheDir
+            osmdroidTileCache = File(context.cacheDir, "osmdroid")
+            tileDownloadThreads = 6
+            tileDownloadMaxQueueSize = 64
+            tileFileSystemCacheMaxBytes = 128L * 1024L * 1024L
+        }
         galleryViewModel.loadGeotaggedMedia()
         galleryViewModel.scanGpsMetadata()
     }
 
     val isScanning = gpsScanState is GalleryViewModel.GpsScanState.Scanning
     val isDone = gpsScanState is GalleryViewModel.GpsScanState.Done || geotaggedMedia.isNotEmpty()
+    val numberFormat = remember { NumberFormat.getIntegerInstance() }
+    val accentArgb = c.accent.toArgb()
+    val todayLabel = stringResource(R.string.today)
+    val yesterdayLabel = stringResource(R.string.yesterday)
 
-    val numberFormat = remember { java.text.NumberFormat.getIntegerInstance() }
-    val surfaceLowColor = MaterialTheme.colorScheme.surfaceContainerLow
-    val surfaceLowArgb = surfaceLowColor.toArgb()
-    val onSurfaceArgb = MaterialTheme.colorScheme.onSurface.toArgb()
-    val outlineVarColor = MaterialTheme.colorScheme.outlineVariant
-    val outlineVarArgb = outlineVarColor.toArgb()
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val primaryArgb = primaryColor.toArgb()
-    val primaryContainerArgb = MaterialTheme.colorScheme.primaryContainer.toArgb()
-    val onPrimaryContainerArgb = MaterialTheme.colorScheme.onPrimaryContainer.toArgb()
-
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().background(c.background)) {
         if (geotaggedMedia.isEmpty() && isScanning) {
-            // Scanning state (imported from MapScanningState.kt)
             GpsScanningAnimation(
                 scanState = gpsScanState,
                 onBackClick = onBackClick
             )
         } else if (geotaggedMedia.isEmpty() && isDone) {
-            // No geotagged photos (imported from MapScanningState.kt)
             NoGeotaggedPhotosState(onBackClick = onBackClick)
         } else {
-            // ── Map with BottomSheetScaffold ──
             var mapView by remember { mutableStateOf<MapView?>(null) }
-            var focusedMarker by remember { mutableStateOf<Marker?>(null) }
-            var focusedItemFromMarker by remember { mutableStateOf<GalleryItem?>(null) }
+            var zoomBucket by remember { mutableIntStateOf(6) }
+            var viewportBounds by remember { mutableStateOf<BoundingBox?>(null) }
+            var hasInitialCentered by remember { mutableStateOf(false) }
 
-            // Place name lookups from geocoded cache
-            val placesClusters by galleryViewModel.placesClusters.collectAsState()
-            val placeNameByMediaId by galleryViewModel.placeNameByMediaId.collectAsState()
+            var selectedClusterId by remember { mutableStateOf<String?>(null) }
+            var selectedClusterItems by remember { mutableStateOf<List<GalleryItem>?>(null) }
 
-            // Place filter + search state
-            var selectedPlace by remember { mutableStateOf<String?>(null) }
-            var searchQuery by remember { mutableStateOf("") }
+            var showOverflowMenu by remember { mutableStateOf(false) }
             var isSearchActive by remember { mutableStateOf(false) }
+            var searchQuery by remember { mutableStateOf("") }
 
-            // Theme-aware default map style (0=Standard, 1=Terrain, 2=Dark)
-            val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-            var mapStyle by remember(isDarkSurface) { mutableIntStateOf(if (isDarkSurface) 2 else 0) }
+            // 0 = Clean Voyager (Samsung-like light), 1 = Dark Matter, 2 = Terrain, 3 = Classic OSM
+            var mapStyle by remember(c.isDark) { mutableIntStateOf(if (c.isDark) 1 else 0) }
+            val voyagerTileSource = remember {
+                XYTileSource(
+                    "CartoDB_Voyager", 0, 19, 256, ".png",
+                    arrayOf(
+                        "https://a.basemaps.cartocdn.com/rastertiles/voyager/",
+                        "https://b.basemaps.cartocdn.com/rastertiles/voyager/",
+                        "https://c.basemaps.cartocdn.com/rastertiles/voyager/",
+                        "https://d.basemaps.cartocdn.com/rastertiles/voyager/"
+                    )
+                )
+            }
             val darkTileSource = remember {
-                org.osmdroid.tileprovider.tilesource.XYTileSource(
+                XYTileSource(
                     "CartoDB_Dark", 0, 19, 256, ".png",
-                    arrayOf("https://basemaps.cartocdn.com/dark_all/")
+                    arrayOf(
+                        "https://a.basemaps.cartocdn.com/dark_all/",
+                        "https://b.basemaps.cartocdn.com/dark_all/",
+                        "https://c.basemaps.cartocdn.com/dark_all/",
+                        "https://d.basemaps.cartocdn.com/dark_all/"
+                    )
                 )
             }
 
-            // Filter media by place and search
-            val filteredMedia = remember(geotaggedMedia, selectedPlace, placeNameByMediaId, searchQuery) {
-                var media = geotaggedMedia
-                if (selectedPlace != null) {
-                    media = media.filter { placeNameByMediaId[it.id.toLong()] == selectedPlace }
-                }
-                if (searchQuery.isNotBlank()) {
-                    val q = searchQuery.lowercase()
-                    media = media.filter { item ->
-                        item.name.lowercase().contains(q) ||
-                        (placeNameByMediaId[item.id.toLong()]?.lowercase()?.contains(q) == true) ||
-                        formatGroupHeader(item.dateAdded).lowercase().contains(q)
+            // Optional search filtering off the main thread
+            var filteredMedia by remember { mutableStateOf<List<GalleryItem>>(emptyList()) }
+            LaunchedEffect(geotaggedMedia, searchQuery, placeNameByMediaId) {
+                filteredMedia = withContext(Dispatchers.Default) {
+                    val q = searchQuery.trim().lowercase()
+                    if (q.isEmpty()) {
+                        geotaggedMedia
+                    } else {
+                        geotaggedMedia.filter { item ->
+                            item.name.lowercase().contains(q) ||
+                                (item.id.toLongOrNull()?.let { placeNameByMediaId[it] }?.lowercase()?.contains(q) == true)
+                        }
                     }
                 }
-                media
             }
 
-            // Current map zoom bucket & visible bounds (updated via DelayedMapListener — never during gesture frames)
-            var zoomBucket by remember { mutableIntStateOf(6) }
-            var viewportBounds by remember { mutableStateOf<BoundingBox?>(null) }
-            var hasInitialZoomed by remember { mutableStateOf(false) }
-
-            // Zoom-adaptive O(N) spatial grid clustering off the main thread, capped to 45 visible markers
+            // Non-overlapping O(N) zoom-adaptive spatial clustering off the main thread
             var displayClusters by remember { mutableStateOf<List<PhotoCluster>>(emptyList()) }
             LaunchedEffect(filteredMedia, zoomBucket, viewportBounds) {
-                val computed = withContext(Dispatchers.Default) {
-                    clusterPhotosFast(
+                displayClusters = withContext(Dispatchers.Default) {
+                    clusterPhotosSamsung(
                         photos = filteredMedia,
                         zoomLevel = zoomBucket,
                         viewport = viewportBounds,
-                        maxClusters = 45
+                        maxClusters = 36
                     )
                 }
-                displayClusters = computed
             }
 
-            // Group filtered items by date on Default dispatcher (never block UI thread for 4,000+ photos)
-            var groupedMedia by remember { mutableStateOf<List<GalleryListItem>>(emptyList()) }
-            LaunchedEffect(filteredMedia) {
-                groupedMedia = withContext(Dispatchers.Default) {
-                    val list = ArrayList<GalleryListItem>(filteredMedia.size + 64)
-                    var lastHeader: String? = null
-                    filteredMedia.forEach { item ->
-                        val header = formatGroupHeader(item.dateAdded)
-                        if (header != lastHeader) {
-                            list.add(GalleryListItem.Header(title = header, id = item.id))
-                            lastHeader = header
-                        }
-                        list.add(GalleryListItem.Item(item))
-                    }
-                    list
+            // Active items shown in the bottom sheet (selected cluster if tapped, otherwise all visible clusters)
+            val sheetItems = remember(selectedClusterItems, displayClusters, filteredMedia) {
+                selectedClusterItems ?: if (displayClusters.isNotEmpty()) {
+                    displayClusters.flatMap { it.items }.sortedByDescending { it.dateAdded }
+                } else {
+                    filteredMedia
                 }
             }
 
-            // Grid state
-            val gridState = rememberLazyGridState()
+            // Group sheet items by date + place names off the main thread
+            var groupedMedia by remember { mutableStateOf<List<GalleryListItem>>(emptyList()) }
+            LaunchedEffect(sheetItems, placeNameByMediaId, todayLabel, yesterdayLabel) {
+                groupedMedia = withContext(Dispatchers.Default) {
+                    val result = ArrayList<GalleryListItem>(sheetItems.size + 32)
+                    var lastKey: String? = null
+                    for (item in sheetItems) {
+                        val dateStr = formatSamsungMapDate(item.dateAdded, todayLabel, yesterdayLabel)
+                        val place = item.id.toLongOrNull()?.let { placeNameByMediaId[it] }
+                            ?.takeIf { !it.startsWith("Location (") }
+                        val headerKey = "$dateStr|$place"
+                        if (headerKey != lastKey) {
+                            result.add(
+                                GalleryListItem.Header(
+                                    title = if (place != null) "$dateStr  \u2022  $place" else dateStr,
+                                    id = "${item.id}_$headerKey"
+                                )
+                            )
+                            lastKey = headerKey
+                        }
+                        result.add(GalleryListItem.Item(item))
+                    }
+                    result
+                }
+            }
 
-            // Non-Compose bitmap & marker drawable caches (mutations NEVER trigger full Compose recomposition)
-            val thumbCache = remember { android.util.LruCache<String, Bitmap>(96) }
-            val markerDrawableCache = remember { android.util.LruCache<String, Pair<BitmapDrawable, Float>>(128) }
+            // Non-Compose bitmap & drawable caches so icon updates NEVER trigger Compose recomposition
+            val thumbCache = remember { LruCache<String, Bitmap>(80) }
+            val markerDrawableCache = remember { LruCache<String, BitmapDrawable>(120) }
             val activeClusterMarkers = remember { mutableListOf<Marker>() }
+            val gridState = rememberLazyGridState()
+            val menuHazeState = remember { HazeState() }
 
-            // Cleanly detach osmdroid MapView when leaving PhotoMapScreen
+            val scaffoldState = rememberBottomSheetScaffoldState(
+                bottomSheetState = rememberStandardBottomSheetState(initialValue = SheetValue.PartiallyExpanded)
+            )
+
+            BackHandler(enabled = isSearchActive || selectedClusterId != null) {
+                when {
+                    isSearchActive -> {
+                        searchQuery = ""
+                        isSearchActive = false
+                    }
+                    selectedClusterId != null -> {
+                        selectedClusterId = null
+                        selectedClusterItems = null
+                    }
+                }
+            }
+
             DisposableEffect(Unit) {
                 onDispose {
                     runCatching {
@@ -283,114 +356,117 @@ fun PhotoMapScreen(
                 }
             }
 
-            // Incremental off-main-thread marker rendering: zero bitmap allocation inside AndroidView.update!
-            LaunchedEffect(
-                displayClusters,
-                mapView,
-                placeNameByMediaId,
-                surfaceLowArgb,
-                primaryContainerArgb,
-                onPrimaryContainerArgb,
-                outlineVarArgb,
-                onSurfaceArgb
-            ) {
+            // Smart initial camera: center on the largest cluster region at zoom 6.5 (never Atlantic Ocean!)
+            LaunchedEffect(filteredMedia, mapView) {
+                val map = mapView ?: return@LaunchedEffect
+                if (hasInitialCentered || filteredMedia.isEmpty()) return@LaunchedEffect
+                val initialCenter = withContext(Dispatchers.Default) {
+                    val coarse = clusterPhotosSamsung(filteredMedia, zoomLevel = 5, viewport = null, maxClusters = 10)
+                    coarse.firstOrNull()?.center ?: filteredMedia.firstNotNullOfOrNull { item ->
+                        val la = item.latitude
+                        val lo = item.longitude
+                        if (la != null && lo != null) GeoPoint(la, lo) else null
+                    }
+                }
+                if (initialCenter != null) {
+                    hasInitialCentered = true
+                    zoomBucket = 6
+                    map.controller.setZoom(6.5)
+                    map.controller.setCenter(initialCenter)
+                    map.post { viewportBounds = map.boundingBox }
+                }
+            }
+
+            // Switch tile source cleanly when user changes map style
+            LaunchedEffect(mapStyle, mapView) {
+                val map = mapView ?: return@LaunchedEffect
+                val source = when (mapStyle) {
+                    1 -> darkTileSource
+                    2 -> TileSourceFactory.OpenTopo
+                    3 -> TileSourceFactory.MAPNIK
+                    else -> voyagerTileSource
+                }
+                map.setTileSource(source)
+                map.invalidate()
+            }
+
+            // Render rounded-square Samsung markers incrementally off the main thread
+            LaunchedEffect(displayClusters, selectedClusterId, mapView, accentArgb, c.isDark) {
                 val map = mapView ?: return@LaunchedEffect
                 val density = context.resources.displayMetrics.density
 
-                // 1. Build placeholder / cached-thumbnail drawables off the main thread
-                val builtEntries = withContext(Dispatchers.Default) {
+                val built = withContext(Dispatchers.Default) {
                     displayClusters.map { cluster ->
-                        val count = cluster.items.size
                         val firstItem = cluster.items.firstOrNull()
+                        val isSelected = cluster.id == selectedClusterId
                         val cachedThumb = firstItem?.let { thumbCache.get(it.id) }
-                        val placeName = if (count > 1) {
-                            firstItem?.let { placeNameByMediaId[it.id.toLong()] }
-                                ?.takeIf { !it.startsWith("Location (") }
-                        } else null
-                        val cacheKey = "${firstItem?.id}_${count}_${placeName}_${cachedThumb != null}_${surfaceLowArgb}"
-                        val cachedDrawable = markerDrawableCache.get(cacheKey) ?: run {
-                            val pair = buildClusterDrawable(
-                                resources = context.resources,
+                        val key = "${firstItem?.id}_${cluster.items.size}_${isSelected}_${cachedThumb != null}_${accentArgb}"
+                        val drawable = markerDrawableCache.get(key) ?: BitmapDrawable(
+                            context.resources,
+                            createSamsungMapClusterBitmap(
                                 bitmap = cachedThumb,
-                                count = count,
+                                count = cluster.items.size,
+                                isSelected = isSelected,
                                 density = density,
-                                surfaceLowArgb = surfaceLowArgb,
-                                primaryContainerArgb = primaryContainerArgb,
-                                onPrimaryContainerArgb = onPrimaryContainerArgb,
-                                outlineVarArgb = outlineVarArgb,
-                                onSurfaceArgb = onSurfaceArgb,
-                                placeName = placeName
+                                accentColor = accentArgb
                             )
-                            markerDrawableCache.put(cacheKey, pair)
-                            pair
-                        }
-                        Triple(cluster, cachedDrawable, cachedThumb == null && firstItem != null)
+                        ).also { markerDrawableCache.put(key, it) }
+                        Triple(cluster, drawable, cachedThumb == null && firstItem != null)
                     }
                 }
 
-                // 2. Swap overlays cleanly once on Main thread
                 map.overlays.removeAll(activeClusterMarkers)
                 activeClusterMarkers.clear()
 
-                val needsThumbLoad = mutableListOf<Pair<Marker, PhotoCluster>>()
-                builtEntries.forEach { (cluster, drawablePair, needsThumb) ->
-                    val count = cluster.items.size
+                val needsThumb = mutableListOf<Triple<Marker, PhotoCluster, Boolean>>()
+                // Draw unselected markers first, selected marker on top
+                val ordered = built.sortedBy { it.first.id == selectedClusterId }
+                for ((cluster, drawable, missingThumb) in ordered) {
+                    val isSelected = cluster.id == selectedClusterId
                     val marker = Marker(map).apply {
                         position = cluster.center
-                        title = resources.getString(
-                            if (count == 1) R.string.photo_count_single else R.string.photo_count_multiple,
-                            count
-                        )
-                        setAnchor(Marker.ANCHOR_CENTER, drawablePair.second)
-                        icon = drawablePair.first
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                        icon = drawable
+                        setInfoWindow(null)
                         setOnMarkerClickListener { _, _ ->
-                            val clusterItems = cluster.items
-                            if (clusterItems.size <= 1) {
-                                map.controller.animateTo(cluster.center)
-                                map.controller.setZoom(17.0)
-                            } else {
-                                val lats = clusterItems.mapNotNull { it.latitude }
-                                val lons = clusterItems.mapNotNull { it.longitude }
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (selectedClusterId == cluster.id && cluster.items.size > 1) {
+                                // Second tap on an already-selected cluster zooms smoothly into its area
+                                val lats = cluster.items.mapNotNull { it.latitude }
+                                val lons = cluster.items.mapNotNull { it.longitude }
                                 if (lats.isNotEmpty() && lons.isNotEmpty()) {
-                                    val padding = 0.003
-                                    val boundingBox = BoundingBox(
-                                        lats.max() + padding, lons.max() + padding,
-                                        lats.min() - padding, lons.min() - padding
+                                    val latSpan = (lats.max() - lats.min()).coerceAtLeast(0.01)
+                                    val lonSpan = (lons.max() - lons.min()).coerceAtLeast(0.01)
+                                    val box = BoundingBox(
+                                        lats.max() + latSpan * 0.25,
+                                        lons.max() + lonSpan * 0.25,
+                                        lats.min() - latSpan * 0.25,
+                                        lons.min() - lonSpan * 0.25
                                     )
-                                    map.post { map.zoomToBoundingBox(boundingBox, true, 60) }
+                                    map.post { runCatching { map.zoomToBoundingBox(box, true, 120) } }
                                 }
-                            }
-                            val targetItem = clusterItems.firstOrNull()
-                            focusedItemFromMarker = targetItem
-                            val targetId = targetItem?.id
-                            val idx = groupedMedia.indexOfFirst {
-                                (it as? GalleryListItem.Item)?.galleryItem?.id == targetId
-                            }
-                            if (idx >= 0) {
-                                coroutineScope.launch { gridState.animateScrollToItem(idx) }
+                            } else {
+                                selectedClusterId = cluster.id
+                                selectedClusterItems = cluster.items
+                                coroutineScope.launch { gridState.scrollToItem(0) }
                             }
                             true
                         }
                     }
                     activeClusterMarkers.add(marker)
                     map.overlays.add(marker)
-                    if (needsThumb) {
-                        needsThumbLoad.add(marker to cluster)
+                    if (missingThumb) {
+                        needsThumb.add(Triple(marker, cluster, isSelected))
                     }
-                }
-                focusedMarker?.let {
-                    map.overlays.remove(it)
-                    map.overlays.add(it)
                 }
                 map.invalidate()
 
-                // 3. Load missing thumbnails for ONLY the <=45 visible markers in small IO batches,
-                // updating each individual Marker icon in place (zero recomposition, zero overlay clears)
-                if (needsThumbLoad.isNotEmpty()) {
+                // Load cover thumbnails in small IO batches of 6, updating markers in-place
+                if (needsThumb.isNotEmpty()) {
                     val loader = coil3.SingletonImageLoader.get(context)
-                    for (batch in needsThumbLoad.chunked(6)) {
-                        val updatedBatch = withContext(Dispatchers.IO) {
-                            batch.mapNotNull { (marker, cluster) ->
+                    for (batch in needsThumb.chunked(6)) {
+                        val updates = withContext(Dispatchers.IO) {
+                            batch.mapNotNull { (marker, cluster, isSelected) ->
                                 val firstItem = cluster.items.firstOrNull() ?: return@mapNotNull null
                                 val thumb = thumbCache.get(firstItem.id) ?: try {
                                     val req = ImageRequest.Builder(context)
@@ -408,420 +484,152 @@ fun PhotoMapScreen(
                                     bmp?.also { thumbCache.put(firstItem.id, it) }
                                 } catch (_: Exception) { null }
                                 if (thumb == null) return@mapNotNull null
-                                val count = cluster.items.size
-                                val placeName = if (count > 1) {
-                                    placeNameByMediaId[firstItem.id.toLong()]
-                                        ?.takeIf { !it.startsWith("Location (") }
-                                } else null
-                                val cacheKey = "${firstItem.id}_${count}_${placeName}_true_${surfaceLowArgb}"
-                                val pair = markerDrawableCache.get(cacheKey) ?: buildClusterDrawable(
-                                    resources = context.resources,
-                                    bitmap = thumb,
-                                    count = count,
-                                    density = density,
-                                    surfaceLowArgb = surfaceLowArgb,
-                                    primaryContainerArgb = primaryContainerArgb,
-                                    onPrimaryContainerArgb = onPrimaryContainerArgb,
-                                    outlineVarArgb = outlineVarArgb,
-                                    onSurfaceArgb = onSurfaceArgb,
-                                    placeName = placeName
-                                ).also { markerDrawableCache.put(cacheKey, it) }
-                                marker to pair
+                                val key = "${firstItem.id}_${cluster.items.size}_${isSelected}_true_${accentArgb}"
+                                val drawable = markerDrawableCache.get(key) ?: BitmapDrawable(
+                                    context.resources,
+                                    createSamsungMapClusterBitmap(
+                                        bitmap = thumb,
+                                        count = cluster.items.size,
+                                        isSelected = isSelected,
+                                        density = density,
+                                        accentColor = accentArgb
+                                    )
+                                ).also { markerDrawableCache.put(key, it) }
+                                marker to drawable
                             }
                         }
-                        if (updatedBatch.isNotEmpty()) {
-                            updatedBatch.forEach { (marker, pair) ->
-                                marker.setAnchor(Marker.ANCHOR_CENTER, pair.second)
-                                marker.icon = pair.first
-                            }
+                        if (updates.isNotEmpty()) {
+                            updates.forEach { (marker, drawable) -> marker.icon = drawable }
                             map.invalidate()
                         }
                     }
                 }
             }
 
-            // Track the first visible image
-            val firstVisibleImage by remember(groupedMedia) {
-                derivedStateOf {
-                    if (groupedMedia.isEmpty()) return@derivedStateOf null
-                    val startIndex = gridState.firstVisibleItemIndex
-                    if (startIndex in groupedMedia.indices) {
-                        for (i in startIndex until groupedMedia.size) {
-                            val item = groupedMedia[i]
-                            if (item is GalleryListItem.Item) {
-                                return@derivedStateOf item.galleryItem
-                            }
-                        }
-                    }
-                    null
-                }
-            }
-
-            val haptic = LocalHapticFeedback.current
-            var lastHapticId by remember { mutableStateOf<String?>(null) }
-
-            // Haptic feedback on scroll
-            LaunchedEffect(firstVisibleImage) {
-                val item = firstVisibleImage
-                if (item != null && item.id != lastHapticId) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    lastHapticId = item.id
-                }
-            }
-
-            var loadedBitmapState by remember { mutableStateOf<Bitmap?>(null) }
-
-            // Load focused bitmap
-            LaunchedEffect(firstVisibleImage) {
-                val item = firstVisibleImage
-                if (item != null) {
-                    val bitmap = withContext<Bitmap?>(Dispatchers.IO) {
-                        try {
-                            val loader = coil3.SingletonImageLoader.get(context)
-                            val request = ImageRequest.Builder(context)
-                                .data(item.resolvedUri)
-                                .size(160, 160)
-                                .precision(Precision.EXACT)
-                                .allowHardware(false)
-                                .build()
-                            val result = loader.execute(request)
-                            val image = (result as? coil3.request.SuccessResult)?.image
-                            when (image) {
-                                is BitmapImage -> ensureSoftwareBitmap(image.bitmap)
-                                is DrawableImage -> drawableToBitmap(image.drawable)
-                                else -> null
-                            }
-                        } catch (e: Exception) { null }
-                    }
-                    loadedBitmapState = bitmap
-                } else {
-                    loadedBitmapState = null
-                }
-            }
-
-            // Debounced map panning on grid scroll
-            LaunchedEffect(firstVisibleImage, mapView) {
-                val item = firstVisibleImage
-                val map = mapView
-                if (item != null && map != null) {
-                    val lat = item.latitude
-                    val lon = item.longitude
-                    if (lat != null && lon != null) {
-                        delay(80)
-                        val geoPoint = GeoPoint(lat, lon)
-                        map.controller.animateTo(geoPoint)
-                    }
-                }
-            }
-
-            // Focused marker update (circular photo marker with primary ring)
-            LaunchedEffect(loadedBitmapState, firstVisibleImage, mapView) {
-                val item = firstVisibleImage
-                val map = mapView
-                if (item != null && map != null) {
-                    val lat = item.latitude
-                    val lon = item.longitude
-                    if (lat != null && lon != null) {
-                        val geoPoint = GeoPoint(lat, lon)
-                        val bitmap = loadedBitmapState
-                        val density = context.resources.displayMetrics.density
-                        val markerBitmap = if (bitmap != null) {
-                            createCircularMarkerBitmap(
-                                bitmap = bitmap,
-                                sizePx = (64 * density).toInt(),
-                                ringColor = primaryArgb,
-                                ringWidthPx = 2.5f * density
-                            )
-                        } else {
-                            createDefaultMarkerBitmap(
-                                sizePx = (44 * density).toInt(),
-                                fillColor = primaryContainerArgb,
-                                ringColor = primaryArgb,
-                                ringWidthPx = 2f * density
-                            )
-                        }
-
-                        var marker = focusedMarker
-                        if (marker == null) {
-                            marker = Marker(map).apply {
-                                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                            }
-                            focusedMarker = marker
-                        }
-
-                        marker.position = geoPoint
-                        marker.icon = BitmapDrawable(context.resources, markerBitmap)
-                        marker.title = item.name
-
-                        if (!map.overlays.contains(marker)) {
-                            map.overlays.add(marker)
-                        }
-                        map.invalidate()
-                    }
-                } else {
-                    focusedMarker?.let { marker ->
-                        map?.overlays?.remove(marker)
-                        focusedMarker = null
-                        map?.invalidate()
-                    }
-                }
-            }
-
-            // Map style toggle effect
-            LaunchedEffect(mapStyle) {
-                val source = when (mapStyle) {
-                    1 -> TileSourceFactory.OpenTopo
-                    2 -> try { darkTileSource } catch (_: Exception) { TileSourceFactory.MAPNIK }
-                    else -> TileSourceFactory.MAPNIK
-                }
-                mapView?.setTileSource(source)
-                mapView?.invalidate()
-            }
-
-            // Fit map bounds once on initial load, and whenever user explicitly switches selectedPlace
-            LaunchedEffect(selectedPlace, mapView, filteredMedia.isNotEmpty()) {
-                val map = mapView ?: return@LaunchedEffect
-                if (filteredMedia.isEmpty()) return@LaunchedEffect
-                if (selectedPlace != null || !hasInitialZoomed) {
-                    val box = withContext(Dispatchers.Default) {
-                        var minLat = Double.MAX_VALUE
-                        var maxLat = -Double.MAX_VALUE
-                        var minLon = Double.MAX_VALUE
-                        var maxLon = -Double.MAX_VALUE
-                        var any = false
-                        for (item in filteredMedia) {
-                            val la = item.latitude ?: continue
-                            val lo = item.longitude ?: continue
-                            if (la < minLat) minLat = la
-                            if (la > maxLat) maxLat = la
-                            if (lo < minLon) minLon = lo
-                            if (lo > maxLon) maxLon = lo
-                            any = true
-                        }
-                        if (!any) null else {
-                            val pad = if (selectedPlace != null) 0.005 else 0.04
-                            BoundingBox(maxLat + pad, maxLon + pad, minLat - pad, minLon - pad)
-                        }
-                    }
-                    if (box != null) {
-                        hasInitialZoomed = true
-                        map.post {
-                            runCatching { map.zoomToBoundingBox(box, selectedPlace != null, 80) }
-                        }
-                    }
-                }
-            }
-
-            // Clear focused item from marker after 3s
-            LaunchedEffect(focusedItemFromMarker) {
-                if (focusedItemFromMarker != null) {
-                    delay(3000)
-                    focusedItemFromMarker = null
-                }
-            }
-
-            // Search back handler
-            androidx.activity.compose.BackHandler(enabled = isSearchActive) {
-                searchQuery = ""
-                isSearchActive = false
-            }
-
-            // ── BottomSheetScaffold Layout ──
-            val scaffoldState = rememberBottomSheetScaffoldState(
-                bottomSheetState = rememberStandardBottomSheetState(initialValue = SheetValue.PartiallyExpanded)
-            )
-
-            val oneUiColors = OneUi.colors
+            // ── Samsung Gallery Minimal BottomSheetScaffold ──
             BottomSheetScaffold(
                 scaffoldState = scaffoldState,
-                sheetPeekHeight = 88.dp,
-                sheetContainerColor = oneUiColors.background,
-                sheetContentColor = oneUiColors.onSurface,
+                sheetPeekHeight = 84.dp,
+                sheetContainerColor = c.surface,
+                sheetContentColor = c.onSurface,
                 sheetTonalElevation = 0.dp,
-                sheetShadowElevation = 0.dp,
-                sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                sheetShadowElevation = if (c.isDark) 0.dp else 8.dp,
+                sheetShape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
                 sheetDragHandle = {
                     Box(
-                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp, bottom = 6.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(32.dp)
+                                .width(36.dp)
                                 .height(4.dp)
                                 .clip(CircleShape)
-                                .background(oneUiColors.onSurfaceVariant.copy(alpha = 0.35f))
+                                .background(c.onSurfaceVariant.copy(alpha = 0.32f))
                         )
                     }
                 },
                 sheetContent = {
-                    // Dynamic Sheet Header (Selected place name or places count + items count)
-                    val namedPlacesCount = remember(placesClusters) {
-                        placesClusters.count { !it.bucketName.startsWith("Location (") }
-                    }.let { if (it > 0) it else placesClusters.size }
-                    val sheetTitle = selectedPlace ?: when (namedPlacesCount) {
-                        0 -> stringResource(R.string.places_title)
-                        1 -> stringResource(R.string.map_place_count_one)
-                        else -> stringResource(R.string.map_place_count_many, namedPlacesCount)
-                    }
-                    val itemsSummaryText = if (filteredMedia.size == 1) {
-                        stringResource(R.string.places_items_count_one)
+                    val countText = if (sheetItems.size == 1) {
+                        "1 item"
                     } else {
-                        stringResource(R.string.places_items_count_many, numberFormat.format(filteredMedia.size))
+                        "${numberFormat.format(sheetItems.size)} items"
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = sheetTitle,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).padding(end = 12.dp)
-                        )
-                        Text(
-                            text = itemsSummaryText,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Medium,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    // Tonal place filter chips
-                    if (placesClusters.isNotEmpty()) {
-                        androidx.compose.foundation.lazy.LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            modifier = Modifier.padding(bottom = 12.dp)
-                        ) {
-                            item {
-                                val isAll = selectedPlace == null
-                                Surface(
-                                    onClick = { selectedPlace = null },
-                                    shape = com.inferno.gallery.ui.theme.ShapeFull,
-                                    color = if (isAll) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    contentColor = if (isAll) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.map_chip_all_dot, numberFormat.format(geotaggedMedia.size)),
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = FontWeight.Medium,
-                                            fontFeatureSettings = "tnum"
-                                        ),
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                                    )
-                                }
-                            }
-                            items(placesClusters.size) { index ->
-                                val place = placesClusters[index]
-                                if (!place.bucketName.startsWith("Location (")) {
-                                    val isPicked = selectedPlace == place.bucketName
-                                    Surface(
-                                        onClick = {
-                                            selectedPlace = if (isPicked) null else place.bucketName
-                                        },
-                                        shape = com.inferno.gallery.ui.theme.ShapeFull,
-                                        color = if (isPicked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        contentColor = if (isPicked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                                    ) {
-                                        Text(
-                                            text = "${place.bucketName} · ${numberFormat.format(place.itemCount)}",
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontWeight = FontWeight.Medium,
-                                                fontFeatureSettings = "tnum"
-                                            ),
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                                        )
+                    // Centered minimal Samsung count header (`00:00`–`00:02`)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                coroutineScope.launch {
+                                    if (scaffoldState.bottomSheetState.currentValue == SheetValue.Expanded) {
+                                        scaffoldState.bottomSheetState.partialExpand()
+                                    } else {
+                                        scaffoldState.bottomSheetState.expand()
                                     }
                                 }
                             }
-                        }
+                            .padding(top = 4.dp, bottom = 14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = countText,
+                            style = OneUi.type.listPrimary.copy(
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = c.onSurface
+                        )
                     }
 
-                    // Edge-to-edge 2dp photo grid matching main Photos timeline
-                    val mapScreenWidthDp = com.inferno.gallery.ui.utils.rememberScreenWidthDp()
-                    val mapCols = com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.adaptiveMediaGridColumns(4, mapScreenWidthDp)
-                    val mapSpacing = if (mapScreenWidthDp >= 600) 5.dp else 2.dp
+                    val screenWidthDp = com.inferno.gallery.ui.utils.rememberScreenWidthDp()
+                    val mapCols = if (screenWidthDp >= 840) 6 else if (screenWidthDp >= 600) 5 else 3
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(mapCols),
                         state = gridState,
-                        contentPadding = PaddingValues(start = mapSpacing, end = mapSpacing, top = 4.dp, bottom = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(mapSpacing),
-                        verticalArrangement = Arrangement.spacedBy(mapSpacing),
-                        modifier = Modifier.fillMaxWidth().navigationBarsPadding()
+                        contentPadding = PaddingValues(start = 2.dp, end = 2.dp, top = 2.dp, bottom = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
                     ) {
                         items(
                             count = groupedMedia.size,
                             key = { index ->
-                                val item = groupedMedia[index]
-                                when (item) {
-                                    is GalleryListItem.Header -> "header_${item.id}"
-                                    is GalleryListItem.Item -> item.galleryItem.id
+                                when (val entry = groupedMedia[index]) {
+                                    is GalleryListItem.Header -> "h_${entry.id}"
+                                    is GalleryListItem.Item -> "i_${entry.galleryItem.id}"
                                 }
                             },
                             span = { index ->
-                                val item = groupedMedia[index]
-                                if (item is GalleryListItem.Header) GridItemSpan(maxLineSpan) else GridItemSpan(1)
+                                if (groupedMedia[index] is GalleryListItem.Header) {
+                                    GridItemSpan(maxLineSpan)
+                                } else {
+                                    GridItemSpan(1)
+                                }
                             }
                         ) { index ->
-                            val listItem = groupedMedia[index]
-                            when (listItem) {
+                            when (val entry = groupedMedia[index]) {
                                 is GalleryListItem.Header -> {
+                                    val parts = entry.title.split("  \u2022  ", limit = 2)
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 10.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                            .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Text(
-                                            text = listItem.title,
-                                            style = com.inferno.gallery.ui.theme.TimelineDateHeaderStyle,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            text = parts[0],
+                                            style = OneUi.type.listPrimary.copy(
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            color = c.onSurface,
+                                            maxLines = 1
                                         )
-                                        val firstItemInGroup = groupedMedia.getOrNull(index + 1)
-                                            .let { (it as? GalleryListItem.Item)?.galleryItem }
-                                        val placeName = firstItemInGroup?.let { placeNameByMediaId[it.id.toLong()] }
-                                        if (placeName != null && !placeName.startsWith("Location (")) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_location_on),
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(13.dp)
-                                                )
-                                                Text(
-                                                    text = placeName,
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
+                                        if (parts.size > 1) {
+                                            Text(
+                                                text = parts[1],
+                                                style = OneUi.type.listSecondary.copy(fontSize = 14.sp),
+                                                color = c.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
                                         }
                                     }
                                 }
                                 is GalleryListItem.Item -> {
-                                    val item = listItem.galleryItem
-                                    val isHighlighted = item.id == focusedItemFromMarker?.id
+                                    val item = entry.galleryItem
                                     Surface(
                                         shape = RectangleShape,
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        color = c.surfaceContainer,
                                         modifier = Modifier
                                             .aspectRatio(1f)
-                                            .then(
-                                                if (isHighlighted) Modifier.border(
-                                                    2.dp,
-                                                    MaterialTheme.colorScheme.primary,
-                                                    RectangleShape
-                                                ) else Modifier
-                                            )
                                             .haptickClickable {
                                                 galleryViewModel.setInitialDetailItem(item, "geotagged")
                                                 onPhotoClick(item.id, "geotagged", null)
@@ -830,7 +638,7 @@ fun PhotoMapScreen(
                                         AsyncImage(
                                             model = ImageRequest.Builder(context)
                                                 .data(item.resolvedUri)
-                                                .size(256)
+                                                .size(280)
                                                 .memoryCachePolicy(CachePolicy.ENABLED)
                                                 .crossfade(true)
                                                 .build(),
@@ -845,55 +653,80 @@ fun PhotoMapScreen(
                     }
                 }
             ) { innerPadding ->
-                // ── Map Content (behind the sheet) ──
-                Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
                     AndroidView(
                         factory = { ctx ->
                             MapView(ctx).apply {
-                                setTileSource(if (isDarkSurface) darkTileSource else TileSourceFactory.MAPNIK)
+                                setTileSource(if (c.isDark) darkTileSource else voyagerTileSource)
                                 setMultiTouchControls(true)
+                                setUseDataConnection(true)
                                 isTilesScaledToDpi = true
-                                controller.setZoom(6.0)
-                                zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
+                                isHorizontalMapRepetitionEnabled = true
+                                isVerticalMapRepetitionEnabled = false
+                                setScrollableAreaLimitLatitude(85.0, -85.0, 0)
+                                minZoomLevel = 2.5
+                                maxZoomLevel = 19.0
+                                controller.setZoom(6.5)
+                                zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
+
+                                // Tapping empty map area deselects active cluster cleanly
+                                overlays.add(
+                                    MapEventsOverlay(object : MapEventsReceiver {
+                                        override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean {
+                                            if (selectedClusterId != null) {
+                                                selectedClusterId = null
+                                                selectedClusterItems = null
+                                            }
+                                            return false
+                                        }
+                                        override fun longPressHelper(p: GeoPoint?): Boolean = false
+                                    })
+                                )
+
                                 addMapListener(
-                                    org.osmdroid.events.DelayedMapListener(
-                                        object : org.osmdroid.events.MapListener {
-                                            override fun onScroll(event: org.osmdroid.events.ScrollEvent?): Boolean {
+                                    DelayedMapListener(
+                                        object : MapListener {
+                                            override fun onScroll(event: ScrollEvent?): Boolean {
                                                 val z = zoomLevelDouble.roundToInt().coerceIn(2, 18)
                                                 if (z != zoomBucket) zoomBucket = z
                                                 viewportBounds = boundingBox
                                                 return false
                                             }
-                                            override fun onZoom(event: org.osmdroid.events.ZoomEvent?): Boolean {
+                                            override fun onZoom(event: ZoomEvent?): Boolean {
                                                 val z = zoomLevelDouble.roundToInt().coerceIn(2, 18)
                                                 if (z != zoomBucket) zoomBucket = z
                                                 viewportBounds = boundingBox
                                                 return false
                                             }
                                         },
-                                        180L
+                                        160L
                                     )
                                 )
                                 onResume()
                                 mapView = this
                             }
                         },
-                        update = { /* Markers & tile source are managed incrementally via LaunchedEffect; zero per-recomposition work */ },
+                        update = { /* Markers & tiles managed incrementally off-thread */ },
                         modifier = Modifier.fillMaxSize()
                     )
 
-                    // ── One UI 9 Floating Glass Top Controls (Back + Search + Map Style Pill) ──
+                    // ── Minimal Samsung Two-Island Top Chrome: `<` Left + `⋮` Right (`00:00`–`00:08`) ──
                     Row(
                         modifier = Modifier
+                            .align(Alignment.TopCenter)
                             .fillMaxWidth()
                             .statusBarsPadding()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(top = OneUiDimens.TopPillTopOffset, start = 12.dp, end = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(OneUiDimens.TopPillHeight)
                                 .oneUiGlassFallback(CircleShape)
                                 .recoilClickable(RecoilKind.Button, CircleShape, onClick = onBackClick),
                             contentAlignment = Alignment.Center
@@ -901,231 +734,136 @@ fun PhotoMapScreen(
                             Icon(
                                 painter = OneUiIcons.painter(OneUiIcons.Back),
                                 contentDescription = stringResource(R.string.action_back),
-                                tint = oneUiColors.onSurface,
-                                modifier = Modifier.size(22.dp)
+                                tint = c.onSurface,
+                                modifier = Modifier.size(OneUiDimens.IconSize)
                             )
                         }
 
-                        // Search capsule pill
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .oneUiGlassFallback(CircleShape)
-                                .recoilClickable(RecoilKind.Button, CircleShape) { isSearchActive = true }
-                                .padding(horizontal = 16.dp)
-                        ) {
-                            Icon(
-                                painter = OneUiIcons.painter(OneUiIcons.Search),
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = oneUiColors.onSurfaceVariant
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            if (isSearchActive) {
-                                androidx.compose.foundation.text.BasicTextField(
+                        if (isSearchActive) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 10.dp)
+                                    .height(OneUiDimens.TopPillHeight)
+                                    .oneUiGlassFallback(CircleShape)
+                                    .padding(horizontal = 16.dp)
+                            ) {
+                                Icon(
+                                    painter = OneUiIcons.painter(OneUiIcons.Search),
+                                    contentDescription = null,
+                                    tint = c.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                BasicTextField(
                                     value = searchQuery,
                                     onValueChange = { searchQuery = it },
-                                    textStyle = OneUi.type.body.copy(color = oneUiColors.onSurface),
                                     singleLine = true,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (searchQuery.isNotEmpty()) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .recoilClickable(RecoilKind.Button, CircleShape) {
-                                                searchQuery = ""
-                                                isSearchActive = false
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            painter = OneUiIcons.painter(OneUiIcons.Close),
-                                            contentDescription = stringResource(R.string.action_clear),
-                                            modifier = Modifier.size(16.dp),
-                                            tint = oneUiColors.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            } else {
-                                Text(
-                                    text = stringResource(R.string.map_search_hint),
-                                    style = OneUi.type.body,
-                                    color = oneUiColors.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        // Map style glass capsule toggle
-                        Row(
-                            modifier = Modifier
-                                .height(48.dp)
-                                .oneUiGlassFallback(CircleShape)
-                                .recoilClickable(RecoilKind.Button, CircleShape) { mapStyle = (mapStyle + 1) % 3 }
-                                .padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource( // ONEUI-FALLBACK: map_style
-                                    when (mapStyle) {
-                                        1 -> R.drawable.ic_ms_terrain
-                                        2 -> R.drawable.ic_ms_dark_mode
-                                        else -> R.drawable.ic_ms_map
-                                    }
-                                ),
-                                contentDescription = stringResource(R.string.cd_map_style),
-                                tint = oneUiColors.accent,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = stringResource(
-                                    when (mapStyle) {
-                                        1 -> R.string.map_style_topo_short
-                                        2 -> R.string.map_style_dark
-                                        else -> R.string.map_style_standard_short
-                                    }
-                                ),
-                                style = OneUi.type.chip,
-                                color = oneUiColors.onSurface
-                            )
-                        }
-                    }
-
-                    // ── Uncrowded Bottom Map Overlay (One UI Preview Card + Circular Recenter Button) ──
-                    val previewItem = focusedItemFromMarker ?: firstVisibleImage
-                    val isSheetExpanded = scaffoldState.bottomSheetState.targetValue == SheetValue.Expanded
-                    if (!isSheetExpanded) {
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            if (previewItem != null) {
-                                val previewPlace = placeNameByMediaId[previewItem.id.toLong()]
-                                    ?.takeIf { !it.startsWith("Location (") }
-                                val dateStr = formatGroupHeader(
-                                    previewItem.dateAdded,
-                                    stringResource(R.string.today),
-                                    stringResource(R.string.yesterday)
-                                )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .weight(1f, fill = false)
-                                        .padding(end = 12.dp)
-                                        .oneUiGlassFallback(OneUiShapes.Card)
-                                        .recoilClickable(RecoilKind.Card, OneUiShapes.Card) {
-                                            galleryViewModel.setInitialDetailItem(previewItem, "geotagged")
-                                            onPhotoClick(previewItem.id, "geotagged", null)
-                                        }
-                                        .padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 12.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(OneUiShapes.Thumb)
-                                            .background(oneUiColors.surfaceContainer)
-                                    ) {
-                                        AsyncImage(
-                                            model = ImageRequest.Builder(context)
-                                                .data(previewItem.resolvedUri)
-                                                .size(128)
-                                                .memoryCachePolicy(CachePolicy.ENABLED)
-                                                .crossfade(true)
-                                                .build(),
-                                            contentDescription = null,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    }
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f, fill = false)) {
-                                        Text(
-                                            text = previewPlace ?: dateStr,
-                                            style = OneUi.type.body.copy(fontWeight = FontWeight.SemiBold),
-                                            color = oneUiColors.onSurface,
-                                            maxLines = 1,
-                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                        )
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            if (previewPlace != null) {
-                                                Icon(
-                                                    painter = OneUiIcons.painter(OneUiIcons.Location),
-                                                    contentDescription = null,
-                                                    tint = oneUiColors.accent,
-                                                    modifier = Modifier.size(12.dp)
-                                                )
+                                    textStyle = OneUi.type.body.copy(color = c.onSurface),
+                                    cursorBrush = SolidColor(c.accent),
+                                    modifier = Modifier.weight(1f),
+                                    decorationBox = { inner ->
+                                        Box(contentAlignment = Alignment.CenterStart) {
+                                            if (searchQuery.isEmpty()) {
                                                 Text(
-                                                    text = dateStr,
-                                                    style = OneUi.type.caption.copy(fontFeatureSettings = "tnum"),
-                                                    color = oneUiColors.onSurfaceVariant,
+                                                    text = stringResource(R.string.map_search_hint),
+                                                    style = OneUi.type.body,
+                                                    color = c.onSurfaceVariant,
                                                     maxLines = 1,
-                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                                )
-                                            } else {
-                                                Text(
-                                                    text = previewItem.name,
-                                                    style = OneUi.type.caption,
-                                                    color = oneUiColors.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                             }
+                                            inner()
                                         }
                                     }
-                                    Spacer(Modifier.width(6.dp))
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .recoilClickable(RecoilKind.Button, CircleShape) {
+                                            searchQuery = ""
+                                            isSearchActive = false
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
                                     Icon(
-                                        painter = OneUiIcons.painter(OneUiIcons.ChevronRight),
-                                        contentDescription = null,
-                                        tint = oneUiColors.onSurfaceVariant,
+                                        painter = OneUiIcons.painter(OneUiIcons.Close),
+                                        contentDescription = stringResource(R.string.action_clear),
+                                        tint = c.onSurfaceVariant,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
-                            } else {
-                                Spacer(modifier = Modifier.weight(1f))
                             }
+                        }
 
+                        Box {
                             Box(
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(OneUiDimens.TopPillHeight)
                                     .oneUiGlassFallback(CircleShape)
                                     .recoilClickable(RecoilKind.Button, CircleShape) {
-                                        mapView?.let { map ->
-                                            if (displayClusters.isNotEmpty()) {
-                                                val points = displayClusters.map { it.center }
-                                                val padding = 0.02
-                                                map.zoomToBoundingBox(
-                                                    BoundingBox(
-                                                        points.maxOf { it.latitude } + padding,
-                                                        points.maxOf { it.longitude } + padding,
-                                                        points.minOf { it.latitude } - padding,
-                                                        points.minOf { it.longitude } - padding
-                                                    ),
-                                                    true, 80
-                                                )
-                                            }
-                                        }
+                                        showOverflowMenu = true
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_my_location), // ONEUI-FALLBACK: my_location
-                                    contentDescription = stringResource(R.string.cd_recenter),
-                                    tint = oneUiColors.accent,
-                                    modifier = Modifier.size(22.dp)
+                                    painter = OneUiIcons.painter(OneUiIcons.MoreVert),
+                                    contentDescription = stringResource(R.string.cd_more_options),
+                                    tint = c.onSurface,
+                                    modifier = Modifier.size(OneUiDimens.IconSize)
                                 )
                             }
+
+                            val searchIcon = OneUiIcons.painter(OneUiIcons.Search)
+                            val locationIcon = OneUiIcons.painter(OneUiIcons.Location)
+                            val mapIcon = OneUiIcons.painter(OneUiIcons.Map)
+                            val nextStyleLabel = when (mapStyle) {
+                                0 -> "Switch to Dark map"
+                                1 -> "Switch to Terrain map"
+                                2 -> "Switch to Classic OSM"
+                                else -> "Switch to Clean map"
+                            }
+                            OneUiPopupMenu(
+                                expanded = showOverflowMenu,
+                                onDismissRequest = { showOverflowMenu = false },
+                                items = listOf(
+                                    OneUiMenuItem(
+                                        label = stringResource(R.string.nav_search),
+                                        icon = searchIcon,
+                                        onClick = { isSearchActive = true }
+                                    ),
+                                    OneUiMenuItem(
+                                        label = "Fit all photos",
+                                        icon = locationIcon,
+                                        onClick = {
+                                            selectedClusterId = null
+                                            selectedClusterItems = null
+                                            mapView?.let { map ->
+                                                val lats = filteredMedia.mapNotNull { it.latitude }
+                                                val lons = filteredMedia.mapNotNull { it.longitude }
+                                                if (lats.isNotEmpty() && lons.isNotEmpty()) {
+                                                    val box = BoundingBox(
+                                                        (lats.max() + 0.5).coerceAtMost(84.0),
+                                                        (lons.max() + 0.5).coerceAtMost(179.0),
+                                                        (lats.min() - 0.5).coerceAtLeast(-84.0),
+                                                        (lons.min() - 0.5).coerceAtLeast(-179.0)
+                                                    )
+                                                    map.post { runCatching { map.zoomToBoundingBox(box, true, 90) } }
+                                                }
+                                            }
+                                        }
+                                    ),
+                                    OneUiMenuItem(
+                                        label = nextStyleLabel,
+                                        icon = mapIcon,
+                                        onClick = { mapStyle = (mapStyle + 1) % 4 }
+                                    )
+                                ),
+                                hazeState = menuHazeState,
+                                alignment = Alignment.TopEnd,
+                                offset = IntOffset(0, 140)
+                            )
                         }
                     }
                 }
@@ -1134,231 +872,132 @@ fun PhotoMapScreen(
     }
 }
 
-// ── Circular Marker Rendering (Clean, Outline-Free) ──
+// ── Samsung Gallery Rounded-Square Photo Marker Renderer (`00:00`–`00:08`) ──
 
-private fun drawCircularPhoto(canvas: Canvas, bitmap: Bitmap, cx: Float, cy: Float, radius: Float) {
-    val scale = (radius * 2f) / minOf(bitmap.width, bitmap.height).toFloat()
-    val matrix = android.graphics.Matrix().apply {
-        setScale(scale, scale)
-        postTranslate(cx - bitmap.width * scale / 2f, cy - bitmap.height * scale / 2f)
-    }
-    val shader = android.graphics.BitmapShader(
-        bitmap,
-        android.graphics.Shader.TileMode.CLAMP,
-        android.graphics.Shader.TileMode.CLAMP
-    ).apply { setLocalMatrix(matrix) }
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { this.shader = shader }
-    canvas.drawCircle(cx, cy, radius, paint)
-}
-
-private fun createCircularMarkerBitmap(
-    bitmap: Bitmap,
-    sizePx: Int,
-    ringColor: Int? = null,
-    ringWidthPx: Float = 0f
+private fun createSamsungMapClusterBitmap(
+    bitmap: Bitmap?,
+    count: Int,
+    isSelected: Boolean,
+    density: Float,
+    accentColor: Int
 ): Bitmap {
-    val output = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val cardDp = if (isSelected) 64f else 48f
+    val borderDp = if (isSelected) 3f else 2.5f
+    val cornerDp = if (isSelected) 12f else 9f
+    val shadowPad = ceil(4f * density).toInt()
+
+    val cardPx = (cardDp * density).roundToInt()
+    val totalPx = cardPx + shadowPad * 2
+    val output = Bitmap.createBitmap(totalPx, totalPx, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(output)
-    val r = sizePx / 2f
-    val innerR = (r - ringWidthPx).coerceAtLeast(1f)
-    if (ringColor != null && ringWidthPx > 0f) {
-        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ringColor
+
+    val outerRect = RectF(
+        shadowPad.toFloat(),
+        shadowPad.toFloat(),
+        (shadowPad + cardPx).toFloat(),
+        (shadowPad + cardPx).toFloat()
+    )
+    val outerCorner = cornerDp * density
+    val borderPx = borderDp * density
+    val innerRect = RectF(
+        outerRect.left + borderPx,
+        outerRect.top + borderPx,
+        outerRect.right - borderPx,
+        outerRect.bottom - borderPx
+    )
+    val innerCorner = (outerCorner - borderPx).coerceAtLeast(2f * density)
+
+    // Soft drop shadow behind rounded square
+    val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x26000000
+        style = Paint.Style.FILL
+    }
+    canvas.drawRoundRect(
+        RectF(outerRect.left, outerRect.top + 1.5f * density, outerRect.right, outerRect.bottom + 2.5f * density),
+        outerCorner,
+        outerCorner,
+        shadowPaint
+    )
+
+    // Outer white (unselected) or Samsung blue (selected) border frame
+    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (isSelected) accentColor else android.graphics.Color.WHITE
+        style = Paint.Style.FILL
+    }
+    canvas.drawRoundRect(outerRect, outerCorner, outerCorner, borderPaint)
+
+    // Inner photo thumbnail (center-cropped via BitmapShader)
+    if (bitmap != null && bitmap.width > 0 && bitmap.height > 0) {
+        val innerW = innerRect.width()
+        val innerH = innerRect.height()
+        val scale = maxOf(innerW / bitmap.width.toFloat(), innerH / bitmap.height.toFloat())
+        val dx = innerRect.left + (innerW - bitmap.width * scale) / 2f
+        val dy = innerRect.top + (innerH - bitmap.height * scale) / 2f
+        val matrix = Matrix().apply {
+            setScale(scale, scale)
+            postTranslate(dx, dy)
+        }
+        val photoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                setLocalMatrix(matrix)
+            }
+        }
+        canvas.drawRoundRect(innerRect, innerCorner, innerCorner, photoPaint)
+    } else {
+        val placeholderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF607086.toInt()
             style = Paint.Style.FILL
         }
-        canvas.drawCircle(r, r, r, ringPaint)
+        canvas.drawRoundRect(innerRect, innerCorner, innerCorner, placeholderPaint)
     }
-    drawCircularPhoto(canvas, bitmap, r, r, innerR)
-    return output
-}
 
-private fun createClusterMarkerBitmap(
-    bitmap: Bitmap?,
-    count: Int,
-    sizePx: Int,
-    density: Float,
-    badgeColor: Int,
-    badgeTextColor: Int,
-    ringColor: Int,
-    pillBgColor: Int,
-    pillBorderColor: Int,
-    pillTextColor: Int,
-    labelText: String? = null
-): Pair<Bitmap, Float> {
-    val badgeHeight = 20f * density
-    val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = badgeTextColor
-        textSize = 11f * density
-        textAlign = Paint.Align.CENTER
-        typeface = android.graphics.Typeface.DEFAULT_BOLD
-    }
-    val countStr = count.toString()
-    val badgeWidth = maxOf(badgeHeight, badgeTextPaint.measureText(countStr) + 10f * density)
+    // Subtle dark scrim + bold centered white count (exact Samsung Gallery look)
+    if (count > 1) {
+        val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x48000000
+            style = Paint.Style.FILL
+        }
+        canvas.drawRoundRect(innerRect, innerCorner, innerCorner, scrimPaint)
 
-    val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = pillTextColor
-        textSize = 11f * density
-        textAlign = Paint.Align.CENTER
-        typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.NORMAL)
-    }
-    val labelPillHeight = if (labelText != null) 20f * density else 0f
-    val labelGap = if (labelText != null) 4f * density else 0f
-    val labelPillWidth = if (labelText != null) labelPaint.measureText(labelText) + 14f * density else 0f
-
-    val topPad = ceil(badgeHeight * 0.35f + 1f).toInt()
-    val sidePad = ceil(badgeWidth * 0.55f).toInt()
-    val totalWidth = maxOf(sizePx + sidePad * 2, ceil(labelPillWidth + 4f).toInt())
-    val bottomExtra = ceil(labelGap + labelPillHeight + 2f).toInt()
-    val totalHeight = topPad + sizePx + bottomExtra
-
-    val output = Bitmap.createBitmap(totalWidth, totalHeight, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(output)
-
-    val cx = totalWidth / 2f
-    val cy = topPad + sizePx / 2f
-    val radius = sizePx / 2f
-    val ringWidth = 2f * density
-
-    if (bitmap != null) {
-        val ringFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ringColor; style = Paint.Style.FILL }
-        canvas.drawCircle(cx, cy, radius, ringFill)
-        drawCircularPhoto(canvas, bitmap, cx, cy, (radius - ringWidth).coerceAtLeast(1f))
-        val angleRad = Math.toRadians(-45.0)
-        val badgeCx = (cx + radius * cos(angleRad).toFloat()).coerceAtMost(totalWidth - badgeWidth / 2f - 1f)
-        val badgeCy = (cy + radius * sin(angleRad).toFloat()).coerceAtLeast(badgeHeight / 2f + 1f)
-        val badgeRect = android.graphics.RectF(
-            badgeCx - badgeWidth / 2f,
-            badgeCy - badgeHeight / 2f,
-            badgeCx + badgeWidth / 2f,
-            badgeCy + badgeHeight / 2f
-        )
-        val badgeFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = badgeColor; style = Paint.Style.FILL }
-        canvas.drawRoundRect(badgeRect, badgeHeight / 2f, badgeHeight / 2f, badgeFill)
-        val badgeTextY = badgeCy - (badgeTextPaint.ascent() + badgeTextPaint.descent()) / 2f
-        canvas.drawText(countStr, badgeCx, badgeTextY, badgeTextPaint)
-    } else {
-        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = badgeColor; style = Paint.Style.FILL }
-        canvas.drawCircle(cx, cy, radius, fillPaint)
-        val centerTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = badgeTextColor
-            textSize = sizePx * 0.36f
+        val countStr = if (count >= 1000) NumberFormat.getIntegerInstance().format(count) else count.toString()
+        val textSizeSp = when {
+            countStr.length >= 5 -> if (isSelected) 14f else 11.5f
+            countStr.length >= 4 -> if (isSelected) 16f else 13f
+            else -> if (isSelected) 18f else 15f
+        }
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = textSizeSp * density
             textAlign = Paint.Align.CENTER
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setShadowLayer(2.5f * density, 0f, 1f * density, 0x99000000.toInt())
         }
-        val textY = cy - (centerTextPaint.ascent() + centerTextPaint.descent()) / 2f
-        canvas.drawText(countStr, cx, textY, centerTextPaint)
+        val cy = innerRect.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f
+        canvas.drawText(countStr, innerRect.centerX(), cy, textPaint)
     }
 
-    if (labelText != null) {
-        val pillTop = cy + radius + labelGap
-        val pillRect = android.graphics.RectF(
-            cx - labelPillWidth / 2f,
-            pillTop,
-            cx + labelPillWidth / 2f,
-            pillTop + labelPillHeight
-        )
-        val labelBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pillBgColor; style = Paint.Style.FILL }
-        canvas.drawRoundRect(pillRect, labelPillHeight / 2f, labelPillHeight / 2f, labelBg)
-        val labelStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = pillBorderColor
-            style = Paint.Style.STROKE
-            strokeWidth = 1f * density
-        }
-        canvas.drawRoundRect(pillRect, labelPillHeight / 2f, labelPillHeight / 2f, labelStroke)
-        val labelTextY = pillRect.centerY() - (labelPaint.ascent() + labelPaint.descent()) / 2f
-        canvas.drawText(labelText, cx, labelTextY, labelPaint)
-    }
-
-    return output to (cy / totalHeight)
-}
-
-private fun createDefaultMarkerBitmap(
-    sizePx: Int,
-    fillColor: Int,
-    ringColor: Int? = null,
-    ringWidthPx: Float = 0f
-): Bitmap {
-    val output = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(output)
-    val r = sizePx / 2f
-    if (ringColor != null && ringWidthPx > 0f) {
-        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ringColor; style = Paint.Style.FILL }
-        canvas.drawCircle(r, r, r, ringPaint)
-    }
-    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fillColor; style = Paint.Style.FILL }
-    canvas.drawCircle(r, r, (r - ringWidthPx).coerceAtLeast(1f), fillPaint)
     return output
 }
 
-// ── O(N) Zoom-Adaptive Spatial Grid Clustering + Viewport Culling ──
+// ── O(N) Zoom-Adaptive Non-Overlapping Spatial Grid Clustering ──
 
-private fun buildClusterDrawable(
-    resources: android.content.res.Resources,
-    bitmap: Bitmap?,
-    count: Int,
-    density: Float,
-    surfaceLowArgb: Int,
-    primaryContainerArgb: Int,
-    onPrimaryContainerArgb: Int,
-    outlineVarArgb: Int,
-    onSurfaceArgb: Int,
-    placeName: String?
-): Pair<BitmapDrawable, Float> {
-    return if (count == 1) {
-        val singleBitmap = if (bitmap != null) {
-            createCircularMarkerBitmap(
-                bitmap = bitmap,
-                sizePx = (42 * density).toInt(),
-                ringColor = surfaceLowArgb,
-                ringWidthPx = 2f * density
-            )
-        } else {
-            createDefaultMarkerBitmap(
-                sizePx = (36 * density).toInt(),
-                fillColor = primaryContainerArgb,
-                ringColor = surfaceLowArgb,
-                ringWidthPx = 2f * density
-            )
-        }
-        BitmapDrawable(resources, singleBitmap) to Marker.ANCHOR_CENTER
-    } else {
-        val sizeDp = (46 + minOf(count * 2, 18)).coerceAtMost(64)
-        val sizePx = (sizeDp * density).toInt()
-        val (markerBitmap, anchorY) = createClusterMarkerBitmap(
-            bitmap = bitmap,
-            count = count,
-            sizePx = sizePx,
-            density = density,
-            badgeColor = primaryContainerArgb,
-            badgeTextColor = onPrimaryContainerArgb,
-            ringColor = surfaceLowArgb,
-            pillBgColor = surfaceLowArgb,
-            pillBorderColor = outlineVarArgb,
-            pillTextColor = onSurfaceArgb,
-            labelText = placeName
-        )
-        BitmapDrawable(resources, markerBitmap) to anchorY
-    }
-}
-
-private fun clusterPhotosFast(
+private fun clusterPhotosSamsung(
     photos: List<GalleryItem>,
     zoomLevel: Int,
     viewport: BoundingBox?,
-    maxClusters: Int = 45
+    maxClusters: Int = 36
 ): List<PhotoCluster> {
     if (photos.isEmpty()) return emptyList()
 
-    // Scale grid cell size dynamically with zoom level (~60dp on screen at any zoom)
-    val cellDeg = (360.0 / 2.0.pow(zoomLevel.coerceIn(2, 18).toDouble())) * 0.28
-    val safeCell = cellDeg.coerceIn(0.0005, 8.0)
+    // Grid cell sized to ~72dp on screen at any zoom level so markers stay cleanly separated
+    val cellDeg = (360.0 / 2.0.pow(zoomLevel.coerceIn(2, 18).toDouble())) * 0.34
+    val safeCell = cellDeg.coerceIn(0.0005, 10.0)
 
-    // Viewport culling with 25% margin so panning smoothly reveals nearby markers
-    val useViewport = viewport != null && zoomLevel >= 5 &&
+    val useViewport = viewport != null && zoomLevel >= 4 &&
         viewport.latNorth > viewport.latSouth &&
         viewport.lonEast > viewport.lonWest
-    val latMargin = if (useViewport) (viewport!!.latNorth - viewport.latSouth) * 0.25 else 0.0
-    val lonMargin = if (useViewport) (viewport!!.lonEast - viewport.lonWest) * 0.25 else 0.0
+    val latMargin = if (useViewport) (viewport!!.latNorth - viewport.latSouth) * 0.35 else 0.0
+    val lonMargin = if (useViewport) (viewport!!.lonEast - viewport.lonWest) * 0.35 else 0.0
     val minLat = if (useViewport) viewport!!.latSouth - latMargin else -90.0
     val maxLat = if (useViewport) viewport!!.latNorth + latMargin else 90.0
     val minLon = if (useViewport) viewport!!.lonWest - lonMargin else -180.0
@@ -1368,7 +1007,10 @@ private fun clusterPhotosFast(
         var latSum: Double = 0.0,
         var lonSum: Double = 0.0,
         val items: MutableList<GalleryItem> = ArrayList()
-    )
+    ) {
+        val avgLat: Double get() = latSum / items.size
+        val avgLon: Double get() = lonSum / items.size
+    }
 
     val cells = HashMap<Long, CellAcc>(64)
     for (photo in photos) {
@@ -1384,19 +1026,39 @@ private fun clusterPhotosFast(
         acc.items.add(photo)
     }
 
-    if (cells.isEmpty() && useViewport) {
-        // Fallback without viewport filter if user panned far away from all photos
-        return clusterPhotosFast(photos, zoomLevel, viewport = null, maxClusters = maxClusters)
+    if (cells.isEmpty()) return emptyList()
+
+    // Greedy screen-space merge on the small cell set (<=~100 cells) so NO two square markers ever overlap
+    val sortedCells = cells.values.sortedByDescending { it.items.size }
+    val merged = ArrayList<CellAcc>(minOf(sortedCells.size, maxClusters))
+    val mergeThreshold = safeCell * 0.92
+
+    for (cell in sortedCells) {
+        val cLat = cell.avgLat
+        val cLon = cell.avgLon
+        var target: CellAcc? = null
+        for (existing in merged) {
+            if (abs(existing.avgLat - cLat) < mergeThreshold && abs(existing.avgLon - cLon) < mergeThreshold) {
+                target = existing
+                break
+            }
+        }
+        if (target != null) {
+            target.latSum += cell.latSum
+            target.lonSum += cell.lonSum
+            target.items.addAll(cell.items)
+        } else if (merged.size < maxClusters) {
+            merged.add(cell)
+        }
     }
 
-    return cells.values
+    return merged
         .sortedByDescending { it.items.size }
-        .take(maxClusters)
         .map { acc ->
-            val count = acc.items.size
-            // Keep items newest-first (geotaggedMedia is already sorted dateAdded DESC, so O(1))
+            val firstId = acc.items.firstOrNull()?.id ?: ""
             PhotoCluster(
-                center = GeoPoint(acc.latSum / count, acc.lonSum / count),
+                id = "${firstId}_${acc.items.size}_${(acc.avgLat * 100).roundToInt()}_${(acc.avgLon * 100).roundToInt()}",
+                center = GeoPoint(acc.avgLat, acc.avgLon),
                 items = acc.items,
                 radius = safeCell
             )
