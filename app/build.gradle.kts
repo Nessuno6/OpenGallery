@@ -16,7 +16,7 @@ android {
     val enabledAbis = if (abiOnly != null) listOf(abiOnly) else listOf("arm64-v8a", "armeabi-v7a", "x86_64")
 
     defaultConfig {
-        applicationId = "com.inferno.gallery"
+        applicationId = "com.nessuno6.opengallery"
         minSdk = 31
         targetSdk = 37
         versionCode = 23
@@ -108,7 +108,7 @@ androidComponents {
     onVariants { variant ->
         variant.outputs.forEach { output ->
             val abi = output.filters.find { it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI }?.identifier ?: "universal"
-            output.outputFileName.set("PhotonGallery-$abi.apk")
+            output.outputFileName.set("OpenGallery-$abi.apk")
         }
     }
 }
@@ -158,6 +158,10 @@ dependencies {
 
     // ── Graphics Shapes (RoundedPolygon, Morph — for shape morphing) ──
     implementation(libs.androidx.graphics.shapes)
+
+    // ── One UI 9 Glass Blur & Adaptive Windowing ──
+    implementation(libs.haze)
+    implementation(libs.androidx.window)
 
     // ── Coil 3 — Image Loading ──
     implementation(libs.coil.compose)

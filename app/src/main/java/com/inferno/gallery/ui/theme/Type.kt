@@ -8,385 +8,197 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.inferno.gallery.R
+import com.inferno.gallery.ui.oneui.OneUiTypography
+import com.inferno.gallery.ui.oneui.SamsungOneUiSansFontFamily
 
 /**
- * Creates a single-weight Google Sans Flex [FontFamily] tailored with exact variable axes:
- * @param weight Weight axis 'wght' (1..1000)
- * @param width Width axis 'wdth' (25..151, 100 = normal)
- * @param opticalSize Optical size axis 'opsz' (6..144)
- * @param roundness Roundness axis 'ROND' (0..100, 0 = crisp Google Sans geometric terminals)
- * @param grade Grade axis 'GRAD' (0..100, 0 = crisp default)
- * @param slant Slant axis 'slnt' (-10..0)
+ * Legacy helper retained for binary/source compatibility across screens.
+ * Routes to Samsung's system One UI Sans variable font (`/system/fonts/OneUISans-VF.ttf`,
+ * fallback `sec` → `FontFamily.Default`).
  */
+@Suppress("UNUSED_PARAMETER")
 fun googleSansFlex(
     weight: Int = 400,
     width: Float = 100f,
     opticalSize: Float = 14f,
     roundness: Float = 0f,
     grade: Float = 0f,
-    slant: Float = 0f
-): FontFamily {
-    return FontFamily(
-        Font(
-            resId = R.font.google_sans_flex,
-            weight = FontWeight(weight),
-            variationSettings = FontVariation.Settings(
-                FontVariation.weight(weight),
-                FontVariation.width(width),
-                FontVariation.Setting("opsz", opticalSize),
-                FontVariation.Setting("ROND", roundness),
-                FontVariation.Setting("GRAD", grade),
-                FontVariation.slant(slant)
-            )
-        )
-    )
-}
-
-/**
- * Multi-weight Google Sans Flex [FontFamily] tuned for optical size and theme luminance.
- *
- * Light text on dark/OLED surfaces exhibits optical halation (glow), so dark mode trims `wght`
- * slightly (-25) with `GRAD = 0` and `ROND = 0` to keep strokes slender, sharp, and refined
- * while ensuring explicit `FontWeight` overrides (Normal / Medium / SemiBold / Bold) resolve
- * to true variable-axis weights instead of synthetic faux-bold.
- */
-private fun googleSansFlexFamily(
-    opticalSize: Float,
-    isDark: Boolean,
-    roundness: Float = 0f
-): FontFamily {
-    val darkOffset = if (isDark) -25 else 0
-    fun axisFont(targetWeight: FontWeight, baseWght: Int): Font {
-        val effectiveWght = (baseWght + darkOffset).coerceIn(250, 900)
-        return Font(
-            resId = R.font.google_sans_flex,
-            weight = targetWeight,
-            variationSettings = FontVariation.Settings(
-                FontVariation.weight(effectiveWght),
-                FontVariation.width(100f),
-                FontVariation.Setting("opsz", opticalSize),
-                FontVariation.Setting("ROND", roundness),
-                FontVariation.Setting("GRAD", 0f),
-                FontVariation.slant(0f)
-            )
-        )
-    }
-    return FontFamily(
-        axisFont(FontWeight.Light, 300),
-        axisFont(FontWeight.Normal, 400),
-        axisFont(FontWeight.Medium, 500),
-        axisFont(FontWeight.SemiBold, 600),
-        axisFont(FontWeight.Bold, 680)
-    )
-}
+    slant: Float = 0f,
+): FontFamily = SamsungOneUiSansFontFamily
 
 @Composable
 fun mainScreenTitleStyle(): TextStyle {
-    val base = MaterialTheme.typography.headlineMedium
+    val base = MaterialTheme.typography.headlineLarge
     return remember(base) {
         base.copy(
-            fontSize = (base.fontSize.value * 1.18f).sp,
-            lineHeight = (base.lineHeight.value * 1.18f).sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = (-0.25).sp
+            fontFamily = SamsungOneUiSansFontFamily,
+            fontSize = 32.sp,
+            lineHeight = 38.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.2).sp,
         )
     }
 }
 
-/**
- * Headline style configured with crisp Google Sans Flex SemiBold/Bold (650) at 28sp.
- */
+/** One UI 9 hero/section punchy headline (One UI Sans Bold 28sp). */
 val EditorialPunchyHeadline = TextStyle(
-    fontFamily = googleSansFlex(weight = 650, width = 100f, opticalSize = 28f, roundness = 0f),
-    fontWeight = FontWeight.SemiBold,
+    fontFamily = SamsungOneUiSansFontFamily,
+    fontWeight = FontWeight.Bold,
     fontSize = 28.sp,
     lineHeight = 34.sp,
-    letterSpacing = (-0.25).sp
+    letterSpacing = (-0.2).sp,
 )
 
-/**
- * Timeline date group header style (Google Sans Flex Medium 15sp, crisp geometric terminals).
- */
+/** Timeline date group header style (One UI Sans SemiBold 15sp). */
 val TimelineDateHeaderStyle = TextStyle(
-    fontFamily = googleSansFlex(weight = 520, width = 100f, opticalSize = 16f, roundness = 0f),
-    fontWeight = FontWeight.Medium,
+    fontFamily = SamsungOneUiSansFontFamily,
+    fontWeight = FontWeight.SemiBold,
     fontSize = 15.sp,
     lineHeight = 20.sp,
-    letterSpacing = 0.05.sp
+    letterSpacing = 0.sp,
 )
 
-/**
- * EXIF parameter value style (Google Sans Flex Medium 14sp).
- */
+/** EXIF parameter value style (One UI Sans Medium 14sp). */
 val TechnicalParamValueStyle = TextStyle(
-    fontFamily = googleSansFlex(weight = 520, width = 100f, opticalSize = 14f, roundness = 0f),
+    fontFamily = SamsungOneUiSansFontFamily,
     fontWeight = FontWeight.Medium,
     fontSize = 14.sp,
     lineHeight = 18.sp,
-    letterSpacing = 0.1.sp
+    letterSpacing = 0.sp,
+    fontFeatureSettings = "tnum",
 )
 
-/**
- * EXIF parameter label style (Google Sans Flex Regular 11sp).
- */
+/** EXIF parameter label style (One UI Sans Regular 12sp). */
 val TechnicalParamLabelStyle = TextStyle(
-    fontFamily = googleSansFlex(weight = 400, width = 100f, opticalSize = 11f, roundness = 0f),
+    fontFamily = SamsungOneUiSansFontFamily,
     fontWeight = FontWeight.Normal,
-    fontSize = 11.sp,
-    lineHeight = 14.sp,
-    letterSpacing = 0.2.sp
-)
-
-/**
- * Section Header Title Style (Google Sans Flex Medium 16.5sp).
- */
-val SectionHeaderTitleStyle = TextStyle(
-    fontFamily = googleSansFlex(weight = 520, width = 100f, opticalSize = 17f, roundness = 0f),
-    fontWeight = FontWeight.Medium,
-    fontSize = 16.5.sp,
-    lineHeight = 22.sp,
-    letterSpacing = 0.sp
-)
-
-/**
- * Sliding Navigation Pill Dock Label Style (Google Sans Flex Medium 12sp).
- */
-val NavDockLabelStyle = TextStyle(
-    fontFamily = googleSansFlex(weight = 500, width = 100f, opticalSize = 12f, roundness = 0f),
-    fontWeight = FontWeight.Medium,
     fontSize = 12.sp,
     lineHeight = 16.sp,
-    letterSpacing = 0.15.sp
+    letterSpacing = 0.sp,
 )
 
-fun appTypography(useSystemFont: Boolean, isDark: Boolean = false): Typography {
-    if (useSystemFont) {
-        return Typography(
-            displayLarge = TextStyle(
-                fontFamily = FontFamily.Default,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 44.sp,
-                lineHeight = 52.sp,
-                letterSpacing = (-0.3).sp
-            ),
-            displayMedium = TextStyle(
-                fontFamily = FontFamily.Default,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 36.sp,
-                lineHeight = 44.sp,
-                letterSpacing = (-0.25).sp
-            ),
-            displaySmall = TextStyle(
-                fontFamily = FontFamily.Default,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 28.sp,
-                lineHeight = 36.sp,
-                letterSpacing = (-0.2).sp
-            ),
-            headlineLarge = TextStyle(
-                fontFamily = FontFamily.Default,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 30.sp,
-                lineHeight = 38.sp,
-                letterSpacing = (-0.2).sp
-            ),
-            headlineMedium = TextStyle(
-                fontFamily = FontFamily.Default,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 26.sp,
-                lineHeight = 34.sp,
-                letterSpacing = (-0.15).sp
-            ),
-            headlineSmall = TextStyle(
-                fontFamily = FontFamily.Default,
-                fontWeight = FontWeight.Medium,
-                fontSize = 22.sp,
-                lineHeight = 30.sp,
-                letterSpacing = (-0.05).sp
-            ),
-            titleLarge = TextStyle(
-                fontFamily = FontFamily.Default,
-                fontWeight = FontWeight.Medium,
-                fontSize = 20.sp,
-                lineHeight = 26.sp,
-                letterSpacing = 0.sp
-            ),
-            titleMedium = TextStyle(
-                fontFamily = FontFamily.Default,
-                fontWeight = FontWeight.Medium,
-                fontSize = 16.sp,
-                lineHeight = 22.sp,
-                letterSpacing = 0.1.sp
-            ),
-            titleSmall = TextStyle(
-                fontFamily = FontFamily.Default,
-                fontWeight = FontWeight.Medium,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                letterSpacing = 0.1.sp
-            ),
-            bodyLarge = TextStyle(
-                fontFamily = FontFamily.Default,
-                fontWeight = FontWeight.Normal,
-                fontSize = 16.sp,
-                lineHeight = 24.sp,
-                letterSpacing = 0.15.sp
-            ),
-            bodyMedium = TextStyle(
-                fontFamily = FontFamily.Default,
-                fontWeight = FontWeight.Normal,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                letterSpacing = 0.2.sp
-            ),
-            bodySmall = TextStyle(
-                fontFamily = FontFamily.Default,
-                fontWeight = FontWeight.Normal,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                letterSpacing = 0.25.sp
-            ),
-            labelLarge = TextStyle(
-                fontFamily = FontFamily.Default,
-                fontWeight = FontWeight.Medium,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                letterSpacing = 0.1.sp
-            ),
-            labelMedium = TextStyle(
-                fontFamily = FontFamily.Default,
-                fontWeight = FontWeight.Medium,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                letterSpacing = 0.2.sp
-            ),
-            labelSmall = TextStyle(
-                fontFamily = FontFamily.Default,
-                fontWeight = FontWeight.Normal,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
-                letterSpacing = 0.25.sp
-            )
-        )
-    }
+/** Section Header Title Style (One UI Sans Bold 18sp). */
+val SectionHeaderTitleStyle = OneUiTypography.sectionHeader
 
-    val displayFamily = googleSansFlexFamily(opticalSize = 40f, isDark = isDark)
-    val headlineFamily = googleSansFlexFamily(opticalSize = 28f, isDark = isDark)
-    val titleFamily = googleSansFlexFamily(opticalSize = 18f, isDark = isDark)
-    val bodyFamily = googleSansFlexFamily(opticalSize = 14f, isDark = isDark)
-    val smallFamily = googleSansFlexFamily(opticalSize = 12f, isDark = isDark)
+/** Floating Navigation Pill Label Style (One UI Sans 10sp, DECODED). */
+val NavDockLabelStyle = OneUiTypography.navLabel
+
+/**
+ * Maps Material 3 [Typography] slots to One UI 9 typography using [SamsungOneUiSansFontFamily]
+ * (`/system/fonts/OneUISans-VF.ttf`, weights 300–700, fallback `sec` → `FontFamily.Default`).
+ */
+@Suppress("UNUSED_PARAMETER")
+fun appTypography(useSystemFont: Boolean, isDark: Boolean = false): Typography {
+    val family = if (useSystemFont) FontFamily.Default else SamsungOneUiSansFontFamily
 
     return Typography(
         displayLarge = TextStyle(
-            fontFamily = displayFamily,
-            fontWeight = FontWeight.SemiBold,
+            fontFamily = family,
+            fontWeight = FontWeight.Light,
             fontSize = 44.sp,
-            lineHeight = 52.sp,
-            letterSpacing = (-0.3).sp
+            lineHeight = 48.sp,
+            letterSpacing = (-0.3).sp,
         ),
         displayMedium = TextStyle(
-            fontFamily = displayFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 36.sp,
+            fontFamily = family,
+            fontWeight = FontWeight.Bold,
+            fontSize = 40.sp,
             lineHeight = 44.sp,
-            letterSpacing = (-0.25).sp
+            letterSpacing = (-0.25).sp,
         ),
         displaySmall = TextStyle(
-            fontFamily = displayFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 28.sp,
-            lineHeight = 36.sp,
-            letterSpacing = (-0.2).sp
+            fontFamily = family,
+            fontWeight = FontWeight.Bold,
+            fontSize = 32.sp,
+            lineHeight = 38.sp,
+            letterSpacing = (-0.2).sp,
         ),
         headlineLarge = TextStyle(
-            fontFamily = headlineFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 30.sp,
+            fontFamily = family,
+            fontWeight = FontWeight.Bold,
+            fontSize = 32.sp,
             lineHeight = 38.sp,
-            letterSpacing = (-0.2).sp
+            letterSpacing = (-0.2).sp,
         ),
         headlineMedium = TextStyle(
-            fontFamily = headlineFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 26.sp,
-            lineHeight = 34.sp,
-            letterSpacing = (-0.15).sp
+            fontFamily = family,
+            fontWeight = FontWeight.Bold,
+            fontSize = 24.sp,
+            lineHeight = 30.sp,
+            letterSpacing = (-0.1).sp,
         ),
         headlineSmall = TextStyle(
-            fontFamily = headlineFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = 22.sp,
-            lineHeight = 30.sp,
-            letterSpacing = (-0.05).sp
-        ),
-        titleLarge = TextStyle(
-            fontFamily = titleFamily,
-            fontWeight = FontWeight.Medium,
+            fontFamily = family,
+            fontWeight = FontWeight.Bold,
             fontSize = 20.sp,
             lineHeight = 26.sp,
-            letterSpacing = 0.sp
+            letterSpacing = 0.sp,
+        ),
+        titleLarge = TextStyle(
+            fontFamily = family,
+            fontWeight = FontWeight.Bold,
+            fontSize = 20.sp,
+            lineHeight = 26.sp,
+            letterSpacing = 0.sp,
         ),
         titleMedium = TextStyle(
-            fontFamily = titleFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = 16.sp,
-            lineHeight = 22.sp,
-            letterSpacing = 0.1.sp
+            fontFamily = family,
+            fontWeight = FontWeight.Bold,
+            fontSize = 18.sp,
+            lineHeight = 24.sp,
+            letterSpacing = 0.sp,
         ),
         titleSmall = TextStyle(
-            fontFamily = bodyFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = 14.sp,
+            fontFamily = family,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 15.sp,
             lineHeight = 20.sp,
-            letterSpacing = 0.1.sp
+            letterSpacing = 0.sp,
         ),
         bodyLarge = TextStyle(
-            fontFamily = bodyFamily,
+            fontFamily = family,
             fontWeight = FontWeight.Normal,
-            fontSize = 16.sp,
-            lineHeight = 24.sp,
-            letterSpacing = 0.15.sp
+            fontSize = 17.sp,
+            lineHeight = 22.sp,
+            letterSpacing = 0.sp,
         ),
         bodyMedium = TextStyle(
-            fontFamily = bodyFamily,
+            fontFamily = family,
             fontWeight = FontWeight.Normal,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            letterSpacing = 0.2.sp
+            fontSize = 15.sp,
+            lineHeight = 22.sp,
+            letterSpacing = 0.sp,
         ),
         bodySmall = TextStyle(
-            fontFamily = smallFamily,
+            fontFamily = family,
             fontWeight = FontWeight.Normal,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-            letterSpacing = 0.25.sp
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            letterSpacing = 0.sp,
         ),
         labelLarge = TextStyle(
-            fontFamily = bodyFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = 14.sp,
+            fontFamily = family,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 15.sp,
             lineHeight = 20.sp,
-            letterSpacing = 0.1.sp
+            letterSpacing = 0.sp,
         ),
         labelMedium = TextStyle(
-            fontFamily = smallFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-            letterSpacing = 0.2.sp
+            fontFamily = family,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            letterSpacing = 0.sp,
         ),
         labelSmall = TextStyle(
-            fontFamily = smallFamily,
+            fontFamily = family,
             fontWeight = FontWeight.Normal,
-            fontSize = 11.sp,
-            lineHeight = 15.sp,
-            letterSpacing = 0.25.sp
-        )
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            letterSpacing = 0.sp,
+        ),
     )
 }

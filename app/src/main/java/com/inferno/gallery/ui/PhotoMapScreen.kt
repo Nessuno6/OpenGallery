@@ -1,6 +1,5 @@
 package com.inferno.gallery.ui
 
-import androidx.compose.material3.FilledTonalIconButton
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -47,6 +46,12 @@ import coil3.DrawableImage
 import coil3.compose.AsyncImage
 import coil3.request.*
 import coil3.size.Precision
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.OneUiShapes
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.oneUiGlassFallback
+import com.inferno.gallery.ui.oneui.recoilClickable
 import com.inferno.gallery.ui.theme.ShapeEdgeTop
 import com.inferno.gallery.ui.utils.haptickClickable
 import kotlinx.coroutines.Dispatchers
@@ -469,23 +474,26 @@ fun PhotoMapScreen(
                 bottomSheetState = rememberStandardBottomSheetState(initialValue = SheetValue.PartiallyExpanded)
             )
 
+            val oneUiColors = OneUi.colors
             BottomSheetScaffold(
                 scaffoldState = scaffoldState,
                 sheetPeekHeight = 88.dp,
-                sheetContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                sheetContentColor = MaterialTheme.colorScheme.onSurface,
-                sheetShape = ShapeEdgeTop,
+                sheetContainerColor = oneUiColors.background,
+                sheetContentColor = oneUiColors.onSurface,
+                sheetTonalElevation = 0.dp,
+                sheetShadowElevation = 0.dp,
+                sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 sheetDragHandle = {
                     Box(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(36.dp)
+                                .width(32.dp)
                                 .height(4.dp)
-                                .clip(com.inferno.gallery.ui.theme.ShapeFull)
-                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                                .clip(CircleShape)
+                                .background(oneUiColors.onSurfaceVariant.copy(alpha = 0.35f))
                         )
                     }
                 },
@@ -807,132 +815,121 @@ fun PhotoMapScreen(
                         modifier = Modifier.fillMaxSize()
                     )
 
-                    // ── Clean Floating Top Controls (Back + Search + Map Style Pill) ──
+                    // ── One UI 9 Floating Glass Top Controls (Back + Search + Map Style Pill) ──
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .statusBarsPadding()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        val chipBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
-
-                        Surface(
-                            onClick = onBackClick,
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            border = chipBorder,
-                            modifier = Modifier.size(42.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .oneUiGlassFallback(CircleShape)
+                                .recoilClickable(RecoilKind.Button, CircleShape, onClick = onBackClick),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
-                                    contentDescription = stringResource(R.string.action_back),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            Icon(
+                                painter = OneUiIcons.painter(OneUiIcons.Back),
+                                contentDescription = stringResource(R.string.action_back),
+                                tint = oneUiColors.onSurface,
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
 
-                        // Search pill
-                        Surface(
-                            onClick = { isSearchActive = true },
-                            shape = com.inferno.gallery.ui.theme.ShapeFull,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = chipBorder,
+                        // Search capsule pill
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(42.dp)
+                                .height(48.dp)
+                                .oneUiGlassFallback(CircleShape)
+                                .recoilClickable(RecoilKind.Button, CircleShape) { isSearchActive = true }
+                                .padding(horizontal = 16.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 14.dp)
-                            ) {
-                                Icon(
-                                    ImageVector.vectorResource(R.drawable.ic_ms_search),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(17.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            Icon(
+                                painter = OneUiIcons.painter(OneUiIcons.Search),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = oneUiColors.onSurfaceVariant
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            if (isSearchActive) {
+                                androidx.compose.foundation.text.BasicTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    textStyle = OneUi.type.body.copy(color = oneUiColors.onSurface),
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
                                 )
-                                Spacer(Modifier.width(8.dp))
-                                if (isSearchActive) {
-                                    androidx.compose.foundation.text.BasicTextField(
-                                        value = searchQuery,
-                                        onValueChange = { searchQuery = it },
-                                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        ),
-                                        singleLine = true,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    if (searchQuery.isNotEmpty()) {
-                                        IconButton(
-                                            onClick = { searchQuery = ""; isSearchActive = false },
-                                            modifier = Modifier.size(22.dp)
-                                        ) {
-                                            Icon(
-                                                ImageVector.vectorResource(R.drawable.ic_ms_close),
-                                                contentDescription = stringResource(R.string.action_clear),
-                                                modifier = Modifier.size(15.dp),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
+                                if (searchQuery.isNotEmpty()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .recoilClickable(RecoilKind.Button, CircleShape) {
+                                                searchQuery = ""
+                                                isSearchActive = false
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            painter = OneUiIcons.painter(OneUiIcons.Close),
+                                            contentDescription = stringResource(R.string.action_clear),
+                                            modifier = Modifier.size(16.dp),
+                                            tint = oneUiColors.onSurfaceVariant
+                                        )
                                     }
-                                } else {
-                                    Text(
-                                        text = stringResource(R.string.map_search_hint),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                    )
                                 }
+                            } else {
+                                Text(
+                                    text = stringResource(R.string.map_search_hint),
+                                    style = OneUi.type.body,
+                                    color = oneUiColors.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
                             }
                         }
 
-                        // Map style toggle pill moved cleanly to top-right
-                        Surface(
-                            onClick = { mapStyle = (mapStyle + 1) % 3 },
-                            shape = com.inferno.gallery.ui.theme.ShapeFull,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            contentColor = MaterialTheme.colorScheme.primary,
-                            border = chipBorder,
-                            modifier = Modifier.height(42.dp)
+                        // Map style glass capsule toggle
+                        Row(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .oneUiGlassFallback(CircleShape)
+                                .recoilClickable(RecoilKind.Button, CircleShape) { mapStyle = (mapStyle + 1) % 3 }
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(
-                                        when (mapStyle) {
-                                            1 -> R.drawable.ic_ms_terrain
-                                            2 -> R.drawable.ic_ms_dark_mode
-                                            else -> R.drawable.ic_ms_map
-                                        }
-                                    ),
-                                    contentDescription = stringResource(R.string.cd_map_style),
-                                    modifier = Modifier.size(17.dp)
-                                )
-                                Text(
-                                    text = stringResource(
-                                        when (mapStyle) {
-                                            1 -> R.string.map_style_topo_short
-                                            2 -> R.string.map_style_dark
-                                            else -> R.string.map_style_standard_short
-                                        }
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
-                                )
-                            }
+                            Icon(
+                                imageVector = ImageVector.vectorResource( // ONEUI-FALLBACK: map_style
+                                    when (mapStyle) {
+                                        1 -> R.drawable.ic_ms_terrain
+                                        2 -> R.drawable.ic_ms_dark_mode
+                                        else -> R.drawable.ic_ms_map
+                                    }
+                                ),
+                                contentDescription = stringResource(R.string.cd_map_style),
+                                tint = oneUiColors.accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = stringResource(
+                                    when (mapStyle) {
+                                        1 -> R.string.map_style_topo_short
+                                        2 -> R.string.map_style_dark
+                                        else -> R.string.map_style_standard_short
+                                    }
+                                ),
+                                style = OneUi.type.chip,
+                                color = oneUiColors.onSurface
+                            )
                         }
                     }
 
-                    // ── Uncrowded Bottom Map Overlay (Preview Pill + Single Recenter Button) ──
+                    // ── Uncrowded Bottom Map Overlay (One UI Preview Card + Circular Recenter Button) ──
                     val previewItem = focusedItemFromMarker ?: firstVisibleImage
                     val isSheetExpanded = scaffoldState.bottomSheetState.targetValue == SheetValue.Expanded
                     if (!isSheetExpanded) {
@@ -952,119 +949,115 @@ fun PhotoMapScreen(
                                     stringResource(R.string.today),
                                     stringResource(R.string.yesterday)
                                 )
-                                Surface(
-                                    onClick = {
-                                        galleryViewModel.setInitialDetailItem(previewItem, "geotagged")
-                                        onPhotoClick(previewItem.id, "geotagged", null)
-                                    },
-                                    shape = RoundedCornerShape(20.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
                                         .weight(1f, fill = false)
                                         .padding(end = 12.dp)
+                                        .oneUiGlassFallback(OneUiShapes.Card)
+                                        .recoilClickable(RecoilKind.Card, OneUiShapes.Card) {
+                                            galleryViewModel.setInitialDetailItem(previewItem, "geotagged")
+                                            onPhotoClick(previewItem.id, "geotagged", null)
+                                        }
+                                        .padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 12.dp)
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 12.dp)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(OneUiShapes.Thumb)
+                                            .background(oneUiColors.surfaceContainer)
                                     ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(14.dp),
-                                            modifier = Modifier.size(44.dp)
-                                        ) {
-                                            AsyncImage(
-                                                model = ImageRequest.Builder(context)
-                                                    .data(previewItem.resolvedUri)
-                                                    .size(128)
-                                                    .memoryCachePolicy(CachePolicy.ENABLED)
-                                                    .crossfade(true)
-                                                    .build(),
-                                                contentDescription = null,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                        }
-                                        Spacer(Modifier.width(10.dp))
-                                        Column(modifier = Modifier.weight(1f, fill = false)) {
-                                            Text(
-                                                text = previewPlace ?: dateStr,
-                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                            )
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                if (previewPlace != null) {
-                                                    Icon(
-                                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_location_on),
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.size(12.dp)
-                                                    )
-                                                    Text(
-                                                        text = dateStr,
-                                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                                    )
-                                                } else {
-                                                    Text(
-                                                        text = previewItem.name,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        Spacer(Modifier.width(6.dp))
-                                        Icon(
-                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_chevron_right),
+                                        AsyncImage(
+                                            model = ImageRequest.Builder(context)
+                                                .data(previewItem.resolvedUri)
+                                                .size(128)
+                                                .memoryCachePolicy(CachePolicy.ENABLED)
+                                                .crossfade(true)
+                                                .build(),
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(16.dp)
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
                                         )
                                     }
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                                        Text(
+                                            text = previewPlace ?: dateStr,
+                                            style = OneUi.type.body.copy(fontWeight = FontWeight.SemiBold),
+                                            color = oneUiColors.onSurface,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            if (previewPlace != null) {
+                                                Icon(
+                                                    painter = OneUiIcons.painter(OneUiIcons.Location),
+                                                    contentDescription = null,
+                                                    tint = oneUiColors.accent,
+                                                    modifier = Modifier.size(12.dp)
+                                                )
+                                                Text(
+                                                    text = dateStr,
+                                                    style = OneUi.type.caption.copy(fontFeatureSettings = "tnum"),
+                                                    color = oneUiColors.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = previewItem.name,
+                                                    style = OneUi.type.caption,
+                                                    color = oneUiColors.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    Icon(
+                                        painter = OneUiIcons.painter(OneUiIcons.ChevronRight),
+                                        contentDescription = null,
+                                        tint = oneUiColors.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
                             } else {
                                 Spacer(modifier = Modifier.weight(1f))
                             }
 
-                            Surface(
-                                onClick = {
-                                    mapView?.let { map ->
-                                        if (displayClusters.isNotEmpty()) {
-                                            val points = displayClusters.map { it.center }
-                                            val padding = 0.02
-                                            map.zoomToBoundingBox(
-                                                BoundingBox(
-                                                    points.maxOf { it.latitude } + padding,
-                                                    points.maxOf { it.longitude } + padding,
-                                                    points.minOf { it.latitude } - padding,
-                                                    points.minOf { it.longitude } - padding
-                                                ),
-                                                true, 80
-                                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .oneUiGlassFallback(CircleShape)
+                                    .recoilClickable(RecoilKind.Button, CircleShape) {
+                                        mapView?.let { map ->
+                                            if (displayClusters.isNotEmpty()) {
+                                                val points = displayClusters.map { it.center }
+                                                val padding = 0.02
+                                                map.zoomToBoundingBox(
+                                                    BoundingBox(
+                                                        points.maxOf { it.latitude } + padding,
+                                                        points.maxOf { it.longitude } + padding,
+                                                        points.minOf { it.latitude } - padding,
+                                                        points.minOf { it.longitude } - padding
+                                                    ),
+                                                    true, 80
+                                                )
+                                            }
                                         }
-                                    }
-                                },
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(48.dp)
+                                    },
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_my_location),
-                                        contentDescription = stringResource(R.string.cd_recenter),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_my_location), // ONEUI-FALLBACK: my_location
+                                    contentDescription = stringResource(R.string.cd_recenter),
+                                    tint = oneUiColors.accent,
+                                    modifier = Modifier.size(22.dp)
+                                )
                             }
                         }
                     }

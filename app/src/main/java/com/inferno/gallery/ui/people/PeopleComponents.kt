@@ -2,8 +2,10 @@
 
 package com.inferno.gallery.ui.people
 
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,21 +28,12 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -55,86 +48,182 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.inferno.gallery.R
 import com.inferno.gallery.data.db.CoreMediaEntity
 import com.inferno.gallery.data.db.MergeSuggestionWithPersons
 import com.inferno.gallery.data.db.PersonEntity
-import com.inferno.gallery.ui.theme.IconSizeTokens
-import com.inferno.gallery.ui.theme.ShapeFull
-import com.inferno.gallery.ui.theme.ShapeMedium
-import com.inferno.gallery.ui.theme.SpacingTokens
-import com.inferno.gallery.ui.utils.pressScale
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiAccentButton
+import com.inferno.gallery.ui.oneui.OneUiCapsuleButton
+import com.inferno.gallery.ui.oneui.OneUiCardGroup
+import com.inferno.gallery.ui.oneui.OneUiGray
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.OneUiSectionLabel
+import com.inferno.gallery.ui.oneui.OneUiShapes
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.recoilClickable
 import java.io.File
 
-private fun segmentedListShape(index: Int, count: Int): Shape = when {
-    count <= 1 -> RoundedCornerShape(16.dp)
-    index == 0 -> RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
-    index == count - 1 -> RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 16.dp, bottomEnd = 16.dp)
-    else -> RoundedCornerShape(4.dp)
+/**
+ * Resolves a person's `coverCropPath` to a Coil-loadable model.
+ * Supports Option A System Intelligence `content://` avatar URIs directly via [Uri.parse]
+ * (without wrapping in [File] or checking `File.exists()`), while preserving local file paths.
+ */
+fun resolvePersonAvatarModel(coverCropPath: String?): Any? {
+    val trimmed = coverCropPath?.trim()
+    if (trimmed.isNullOrEmpty()) return null
+    if (trimmed.startsWith("content://", ignoreCase = true) ||
+        trimmed.startsWith("file://", ignoreCase = true) ||
+        trimmed.startsWith("http://", ignoreCase = true) ||
+        trimmed.startsWith("https://", ignoreCase = true)
+    ) {
+        return Uri.parse(trimmed)
+    }
+    val file = File(trimmed)
+    return if (file.exists()) file else null
+}
+
+/**
+ * Renders a person avatar from either a System Intelligence `content://` URI or a local file path,
+ * with a clean One UI fallback monogram or icon when no avatar is available.
+ */
+@Composable
+fun PersonAvatarImage(
+    coverCropPath: String?,
+    personName: String?,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    fallbackIconSize: Dp = 24.dp,
+    requestSizePx: Int? = null,
+) {
+    val context = LocalContext.current
+    val c = OneUi.colors
+    val avatarModel = remember(coverCropPath) { resolvePersonAvatarModel(coverCropPath) }
+
+    if (avatarModel != null) {
+        val request = remember(avatarModel, requestSizePx) {
+            ImageRequest.Builder(context)
+                .data(avatarModel)
+                .apply {
+                    if (requestSizePx != null) size(requestSizePx)
+                }
+                .crossfade(true)
+                .build()
+        }
+        AsyncImage(
+            model = request,
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize(),
+        )
+    } else {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(c.surfaceContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!personName.isNullOrBlank()) {
+                Text(
+                    text = personName.trim().take(1).uppercase(),
+                    style = OneUi.type.sectionHeader,
+                    color = c.accent,
+                )
+            } else {
+                Icon(
+                    painter = OneUiIcons.painter(OneUiIcons.People),
+                    contentDescription = null,
+                    tint = c.onSurfaceVariant,
+                    modifier = Modifier.size(fallbackIconSize),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun OneUiSheetHandle(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp, bottom = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 32.dp, height = 4.dp)
+                .clip(CircleShape)
+                .background(OneUi.colors.onSurfaceTertiary.copy(alpha = 0.45f)),
+        )
+    }
 }
 
 @Composable
 private fun SheetHeaderRow(
     title: String,
     subtitle: String,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
+    val c = OneUi.colors
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Medium
-                ),
-                color = MaterialTheme.colorScheme.onSurface,
+                style = OneUi.type.subpageTitle,
+                color = c.onSurface,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
             )
             if (subtitle.isNotBlank()) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = OneUi.type.listSecondary,
+                    color = c.onSurfaceVariant,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
         Spacer(modifier = Modifier.width(12.dp))
-        FilledTonalIconButton(
-            onClick = onDismiss,
-            modifier = Modifier.size(36.dp),
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(c.surfaceContainer)
+                .recoilClickable(RecoilKind.Button, CircleShape, onClick = onDismiss),
+            contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
+                painter = OneUiIcons.painter(OneUiIcons.Close),
                 contentDescription = stringResource(R.string.cd_close),
-                modifier = Modifier.size(18.dp)
+                tint = c.onSurface,
+                modifier = Modifier.size(18.dp),
             )
         }
     }
@@ -145,48 +234,63 @@ private fun PeopleSheetSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
     placeholder: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        placeholder = {
-            Text(
-                text = placeholder,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-            )
-        },
-        leadingIcon = {
-            Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_search),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
-            )
-        },
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onQueryChange("") }) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
-                        contentDescription = stringResource(R.string.cd_clear_search),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        },
-        singleLine = true,
-        shape = ShapeFull,
-        modifier = modifier.fillMaxWidth(),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = Color.Transparent
+    val c = OneUi.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(46.dp)
+            .clip(CircleShape)
+            .background(c.surface)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = OneUiIcons.painter(OneUiIcons.Search),
+            contentDescription = null,
+            tint = c.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
         )
-    )
+        Spacer(modifier = Modifier.width(10.dp))
+        BasicTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            singleLine = true,
+            textStyle = OneUi.type.body.copy(color = c.onSurface),
+            cursorBrush = SolidColor(c.accent),
+            modifier = Modifier.weight(1f),
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = placeholder,
+                            style = OneUi.type.body,
+                            color = c.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    inner()
+                }
+            },
+        )
+        if (query.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .recoilClickable(RecoilKind.Button, CircleShape) { onQueryChange("") },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = OneUiIcons.painter(OneUiIcons.Close),
+                    contentDescription = stringResource(R.string.cd_clear_search),
+                    tint = c.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
 }
 
 /**
@@ -201,8 +305,9 @@ fun MergePersonPickerSheet(
     similarityScores: Map<Long, Float> = emptyMap(),
     onDismissRequest: () -> Unit,
     onSelectTargetPerson: (PersonEntity) -> Unit,
-    onCreateNewPerson: ((String) -> Unit)? = null
+    onCreateNewPerson: ((String) -> Unit)? = null,
 ) {
+    val c = OneUi.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var searchQuery by remember { mutableStateOf("") }
     var showCreateNewDialog by remember { mutableStateOf(false) }
@@ -231,7 +336,7 @@ fun MergePersonPickerSheet(
             com.inferno.gallery.data.ai.FaceClusteringManager.partitionCandidatesBySimilarity(
                 candidates = candidatePeople,
                 idSelector = { it.id },
-                similarityScores = similarityScores
+                similarityScores = similarityScores,
             )
         }
     }
@@ -243,97 +348,87 @@ fun MergePersonPickerSheet(
             onConfirm = { newName ->
                 showCreateNewDialog = false
                 onCreateNewPerson?.invoke(newName)
-            }
+            },
         )
     }
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = c.background,
+        dragHandle = { OneUiSheetHandle() },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(bottom = 16.dp)
+                .padding(bottom = 16.dp),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SheetHeaderRow(
                     title = title,
                     subtitle = subtitle,
-                    onDismiss = onDismissRequest
+                    onDismiss = onDismissRequest,
                 )
 
                 PeopleSheetSearchField(
                     query = searchQuery,
                     onQueryChange = { searchQuery = it },
-                    placeholder = stringResource(R.string.people_search_hint)
+                    placeholder = stringResource(R.string.people_search_hint),
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 380.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                    .heightIn(max = 400.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (onCreateNewPerson != null) {
                     item(key = "create_new_person_tile") {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 10.dp)
-                                .pressScale(pressedScale = 0.98f)
-                                .clickable { showCreateNewDialog = true }
-                        ) {
+                        OneUiCardGroup {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    .recoilClickable(RecoilKind.List, RectangleShape) { showCreateNewDialog = true }
+                                    .padding(horizontal = 18.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    modifier = Modifier.size(44.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(c.accent.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center,
                                 ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                        Icon(
-                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_add),
-                                            contentDescription = stringResource(R.string.people_new_person_cd),
-                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
+                                    Icon(
+                                        painter = OneUiIcons.painter(OneUiIcons.Add),
+                                        contentDescription = stringResource(R.string.people_new_person_cd),
+                                        tint = c.accent,
+                                        modifier = Modifier.size(22.dp),
+                                    )
                                 }
-
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = stringResource(R.string.people_new_person),
-                                        style = MaterialTheme.typography.titleSmall.copy(
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.Medium
-                                        ),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1
+                                        style = OneUi.type.listPrimary.copy(fontWeight = FontWeight.SemiBold),
+                                        color = c.accent,
+                                        maxLines = 1,
                                     )
                                     Text(
                                         text = stringResource(R.string.people_new_person_sub),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        style = OneUi.type.listSecondary,
+                                        color = c.onSurfaceVariant,
                                     )
                                 }
                             }
@@ -343,46 +438,40 @@ fun MergePersonPickerSheet(
 
                 if (closestMatches.isNotEmpty()) {
                     item(key = "header_closest_matches") {
-                        Text(
-                            text = stringResource(R.string.people_closest_matches),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 6.dp)
-                        )
+                        OneUiSectionLabel(text = stringResource(R.string.people_closest_matches))
                     }
-                    itemsIndexed(
-                        items = closestMatches,
-                        key = { _, p -> "closest_picker_${p.id}" }
-                    ) { index, person ->
-                        MergePickerPersonRow(
-                            person = person,
-                            similarity = similarityScores[person.id],
-                            shape = segmentedListShape(index, closestMatches.size),
-                            onClick = { onSelectTargetPerson(person) }
-                        )
+                    item(key = "card_closest_matches") {
+                        OneUiCardGroup {
+                            closestMatches.forEachIndexed { index, person ->
+                                MergePickerPersonRow(
+                                    person = person,
+                                    similarity = similarityScores[person.id],
+                                    showDivider = index < closestMatches.lastIndex,
+                                    onClick = { onSelectTargetPerson(person) },
+                                )
+                            }
+                        }
                     }
                     if (otherPeople.isNotEmpty()) {
                         item(key = "header_other_people") {
-                            Text(
-                                text = stringResource(R.string.people_other_people),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp)
-                            )
+                            OneUiSectionLabel(text = stringResource(R.string.people_other_people))
                         }
                     }
                 }
 
-                itemsIndexed(
-                    items = otherPeople,
-                    key = { _, p -> "target_picker_${p.id}" }
-                ) { index, person ->
-                    MergePickerPersonRow(
-                        person = person,
-                        similarity = null,
-                        shape = segmentedListShape(index, otherPeople.size),
-                        onClick = { onSelectTargetPerson(person) }
-                    )
+                if (otherPeople.isNotEmpty()) {
+                    item(key = "card_other_people") {
+                        OneUiCardGroup {
+                            otherPeople.forEachIndexed { index, person ->
+                                MergePickerPersonRow(
+                                    person = person,
+                                    similarity = null,
+                                    showDivider = index < otherPeople.lastIndex,
+                                    onClick = { onSelectTargetPerson(person) },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -393,58 +482,40 @@ fun MergePersonPickerSheet(
 private fun MergePickerPersonRow(
     person: PersonEntity,
     similarity: Float?,
-    shape: Shape,
-    onClick: () -> Unit
+    showDivider: Boolean,
+    onClick: () -> Unit,
 ) {
-    Surface(
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-    ) {
+    val c = OneUi.colors
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .recoilClickable(RecoilKind.List, RectangleShape, onClick = onClick)
+                .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.size(44.dp)
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape),
             ) {
-                val coverFile = person.coverCropPath?.let { File(it) }
-                if (coverFile != null && coverFile.exists()) {
-                    AsyncImage(
-                        model = coverFile,
-                        contentDescription = person.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_person),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
+                PersonAvatarImage(
+                    coverCropPath = person.coverCropPath,
+                    personName = person.name,
+                    contentDescription = person.name,
+                    fallbackIconSize = 20.dp,
+                    requestSizePx = 128,
+                )
             }
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = person.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.people_unnamed),
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = OneUi.type.listPrimary,
+                    color = c.onSurface,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = if (person.faceCount == 1) {
@@ -452,27 +523,31 @@ private fun MergePickerPersonRow(
                     } else {
                         stringResource(R.string.photo_count_multiple, person.faceCount)
                     },
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = OneUi.type.listSecondary.copy(fontFeatureSettings = "tnum"),
+                    color = c.onSurfaceVariant,
                 )
             }
 
             if (similarity != null) {
                 Text(
                     text = "${(similarity * 100).toInt()}%",
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.Medium,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = MaterialTheme.colorScheme.primary
+                    style = OneUi.type.chip.copy(fontFeatureSettings = "tnum"),
+                    color = c.accent,
                 )
             }
 
             Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_merge),
+                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_merge), // ONEUI-FALLBACK: merge
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
+                tint = c.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 76.dp, end = 20.dp),
+                thickness = 0.5.dp,
+                color = c.divider,
             )
         }
     }
@@ -485,8 +560,9 @@ private fun MergePickerPersonRow(
 fun HideShowFacesSheet(
     people: List<PersonEntity>,
     onDismissRequest: () -> Unit,
-    onToggleVisibility: (personId: Long, isCurrentlyHidden: Boolean) -> Unit
+    onToggleVisibility: (personId: Long, isCurrentlyHidden: Boolean) -> Unit,
 ) {
+    val c = OneUi.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var searchQuery by remember { mutableStateOf("") }
     val unnamedLabel = stringResource(R.string.people_unnamed)
@@ -502,127 +578,112 @@ fun HideShowFacesSheet(
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = c.background,
+        dragHandle = { OneUiSheetHandle() },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(bottom = 16.dp)
+                .padding(bottom = 16.dp),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SheetHeaderRow(
                     title = stringResource(R.string.people_hide_show_faces),
                     subtitle = stringResource(R.string.people_hide_faces_sub),
-                    onDismiss = onDismissRequest
+                    onDismiss = onDismissRequest,
                 )
 
                 PeopleSheetSearchField(
                     query = searchQuery,
                     onQueryChange = { searchQuery = it },
-                    placeholder = stringResource(R.string.people_search_hint)
+                    placeholder = stringResource(R.string.people_search_hint),
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 380.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                    .heightIn(max = 400.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
             ) {
-                itemsIndexed(
-                    items = filteredPeople,
-                    key = { _, p -> "hide_show_${p.id}" }
-                ) { index, person ->
-                    Surface(
-                        shape = segmentedListShape(index, filteredPeople.size),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onToggleVisibility(person.id, person.isHidden) }
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .graphicsLayer { alpha = if (person.isHidden) 0.5f else 1f }
-                            ) {
-                                val coverFile = person.coverCropPath?.let { File(it) }
-                                if (coverFile != null && coverFile.exists()) {
-                                    AsyncImage(
-                                        model = coverFile,
-                                        contentDescription = person.name,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                if (filteredPeople.isNotEmpty()) {
+                    item(key = "hide_show_card") {
+                        OneUiCardGroup {
+                            filteredPeople.forEachIndexed { index, person ->
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .recoilClickable(RecoilKind.List, RectangleShape) {
+                                                onToggleVisibility(person.id, person.isHidden)
+                                            }
+                                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(44.dp)
+                                                .clip(CircleShape)
+                                                .graphicsLayer { alpha = if (person.isHidden) 0.45f else 1f },
+                                        ) {
+                                            PersonAvatarImage(
+                                                coverCropPath = person.coverCropPath,
+                                                personName = person.name,
+                                                contentDescription = person.name,
+                                                fallbackIconSize = 20.dp,
+                                                requestSizePx = 128,
+                                            )
+                                        }
+
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = person.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.people_unnamed),
+                                                style = OneUi.type.listPrimary,
+                                                color = if (person.isHidden) c.onSurfaceVariant else c.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = when {
+                                                    person.isHidden && person.faceCount == 1 -> stringResource(R.string.people_hidden_photos_count_one)
+                                                    person.isHidden -> stringResource(R.string.people_hidden_photos_count_many, person.faceCount)
+                                                    person.faceCount == 1 -> stringResource(R.string.photo_count_single, person.faceCount)
+                                                    else -> stringResource(R.string.photo_count_multiple, person.faceCount)
+                                                },
+                                                style = OneUi.type.listSecondary.copy(fontFeatureSettings = "tnum"),
+                                                color = c.onSurfaceVariant,
+                                            )
+                                        }
+
                                         Icon(
-                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_person),
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp)
+                                            imageVector = ImageVector.vectorResource(
+                                                if (person.isHidden) R.drawable.ic_ms_visibility_off else R.drawable.ic_ms_visibility, // ONEUI-FALLBACK: visibility
+                                            ),
+                                            contentDescription = stringResource(
+                                                if (person.isHidden) R.string.people_cd_unhide_face else R.string.people_cd_hide_face,
+                                            ),
+                                            tint = if (person.isHidden) c.onSurfaceVariant else c.onSurface,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                    if (index < filteredPeople.lastIndex) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(start = 76.dp, end = 20.dp),
+                                            thickness = 0.5.dp,
+                                            color = c.divider,
                                         )
                                     }
                                 }
-                            }
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = person.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.people_unnamed),
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Medium
-                                    ),
-                                    color = if (person.isHidden) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                                    else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = when {
-                                        person.isHidden && person.faceCount == 1 -> stringResource(R.string.people_hidden_photos_count_one)
-                                        person.isHidden -> stringResource(R.string.people_hidden_photos_count_many, person.faceCount)
-                                        person.faceCount == 1 -> stringResource(R.string.photo_count_single, person.faceCount)
-                                        else -> stringResource(R.string.photo_count_multiple, person.faceCount)
-                                    },
-                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
-                            IconButton(
-                                onClick = { onToggleVisibility(person.id, person.isHidden) },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(
-                                        if (person.isHidden) R.drawable.ic_ms_visibility_off else R.drawable.ic_ms_visibility
-                                    ),
-                                    contentDescription = stringResource(
-                                        if (person.isHidden) R.string.people_cd_unhide_face else R.string.people_cd_hide_face
-                                    ),
-                                    tint = if (person.isHidden) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                                    else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(20.dp)
-                                )
                             }
                         }
                     }
@@ -641,121 +702,122 @@ fun MergeSuggestionHeroCard(
     onMerge: (MergeSuggestionWithPersons) -> Unit,
     onDismiss: (MergeSuggestionWithPersons) -> Unit,
     onCloseCard: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     if (suggestions.isEmpty()) return
 
+    val c = OneUi.colors
     var currentIndex by rememberSaveable(suggestions.size) { mutableIntStateOf(0) }
     val safeIndex = currentIndex.coerceIn(0, suggestions.lastIndex)
     val currentSuggestion = suggestions[safeIndex]
     val personA = currentSuggestion.personA
     val personB = currentSuggestion.personB
 
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f))
+    OneUiCardGroup(
+        modifier = modifier.padding(vertical = 6.dp),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .padding(20.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_merge),
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_merge), // ONEUI-FALLBACK: merge
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
+                    tint = c.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = stringResource(R.string.people_same_person_title),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = OneUi.type.sectionHeader.copy(fontSize = 17.sp),
+                    color = c.onSurface,
                 )
                 Spacer(modifier = Modifier.weight(1f))
 
                 if (suggestions.size > 1) {
                     Text(
                         text = stringResource(R.string.people_suggestion_counter, safeIndex + 1, suggestions.size),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = OneUi.type.caption.copy(fontFeatureSettings = "tnum"),
+                        color = c.onSurfaceVariant,
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    IconButton(
-                        onClick = { if (safeIndex > 0) currentIndex = safeIndex - 1 },
-                        enabled = safeIndex > 0,
-                        modifier = Modifier.size(32.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .recoilClickable(RecoilKind.Button, CircleShape, enabled = safeIndex > 0) {
+                                if (safeIndex > 0) currentIndex = safeIndex - 1
+                            },
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_chevron_right),
+                            painter = OneUiIcons.painter(OneUiIcons.ChevronRight),
                             contentDescription = stringResource(R.string.people_cd_prev_suggestion),
-                            tint = if (safeIndex > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
+                            tint = if (safeIndex > 0) c.onSurface else c.onSurface.copy(alpha = 0.35f),
                             modifier = Modifier
                                 .size(18.dp)
-                                .graphicsLayer { rotationZ = 180f }
+                                .graphicsLayer { rotationZ = 180f },
                         )
                     }
-                    IconButton(
-                        onClick = { if (safeIndex < suggestions.lastIndex) currentIndex = safeIndex + 1 },
-                        enabled = safeIndex < suggestions.lastIndex,
-                        modifier = Modifier.size(32.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .recoilClickable(RecoilKind.Button, CircleShape, enabled = safeIndex < suggestions.lastIndex) {
+                                if (safeIndex < suggestions.lastIndex) currentIndex = safeIndex + 1
+                            },
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_chevron_right),
+                            painter = OneUiIcons.painter(OneUiIcons.ChevronRight),
                             contentDescription = stringResource(R.string.people_cd_next_suggestion),
-                            tint = if (safeIndex < suggestions.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
-                            modifier = Modifier.size(18.dp)
+                            tint = if (safeIndex < suggestions.lastIndex) c.onSurface else c.onSurface.copy(alpha = 0.35f),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
 
-                IconButton(
-                    onClick = onCloseCard,
-                    modifier = Modifier.size(32.dp)
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .recoilClickable(RecoilKind.Button, CircleShape, onClick = onCloseCard),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
+                        painter = OneUiIcons.painter(OneUiIcons.Close),
                         contentDescription = stringResource(R.string.people_cd_close_suggestions),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
+                        tint = c.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceEvenly
+                horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
                 PersonAvatarColumn(
                     person = personA,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
                 )
 
                 val similarityPct = ((currentSuggestion.suggestion.similarity) * 100).toInt()
                 Text(
                     text = stringResource(R.string.people_similarity_match, similarityPct),
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.Medium,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 8.dp)
+                    style = OneUi.type.chip.copy(fontFeatureSettings = "tnum"),
+                    color = c.accent,
+                    modifier = Modifier.padding(horizontal = 8.dp),
                 )
 
                 PersonAvatarColumn(
                     person = personB,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
                 )
             }
 
@@ -763,39 +825,18 @@ fun MergeSuggestionHeroCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedButton(
+                OneUiCapsuleButton(
+                    text = stringResource(R.string.people_suggestion_different),
                     onClick = { onDismiss(currentSuggestion) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(40.dp),
-                    shape = ShapeFull,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                ) {
-                    Text(
-                        text = stringResource(R.string.people_suggestion_different),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                Button(
+                    modifier = Modifier.weight(1f),
+                )
+                OneUiAccentButton(
+                    text = stringResource(R.string.people_suggestion_merge),
                     onClick = { onMerge(currentSuggestion) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(40.dp),
-                    shape = ShapeFull,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                ) {
-                    Text(
-                        text = stringResource(R.string.people_suggestion_merge),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
-                    )
-                }
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
@@ -817,7 +858,7 @@ internal fun initialPhotoCountFontSp(gridCols: Int): Float = when {
 internal fun nextFittedPhotoCountFontSp(
     currentSp: Float,
     didOverflowWidth: Boolean,
-    minFontSp: Float = 8.0f
+    minFontSp: Float = 8.0f,
 ): Float {
     if (!didOverflowWidth || currentSp <= minFontSp) return currentSp
     return (currentSp - 0.5f).coerceAtLeast(minFontSp)
@@ -825,16 +866,14 @@ internal fun nextFittedPhotoCountFontSp(
 
 /**
  * Single-line photo count subtitle for person cluster cards.
- * Uses `softWrap = false` so Compose never breaks between multi-digit numbers and "photos",
- * and smoothly steps down font size down to [minFontSizeSp] if narrow columns or large font
- * scales still overflow horizontally.
  */
 @Composable
 internal fun PersonPhotoCountText(
     count: Int,
     baseFontSizeSp: Float = 11.5f,
     minFontSizeSp: Float = 8.0f,
-    modifier: Modifier = Modifier
+    color: Color = OneUi.colors.onSurfaceVariant,
+    modifier: Modifier = Modifier,
 ) {
     val label = if (count == 1) {
         stringResource(R.string.photo_count_single, 1)
@@ -845,13 +884,13 @@ internal fun PersonPhotoCountText(
 
     Text(
         text = label,
-        style = MaterialTheme.typography.bodySmall.copy(
+        style = OneUi.type.caption.copy(
             fontWeight = FontWeight.Normal,
             fontSize = fontSizeSp.sp,
             lineHeight = (fontSizeSp + 3f).sp,
-            fontFeatureSettings = "tnum"
+            fontFeatureSettings = "tnum",
         ),
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+        color = color,
         maxLines = 1,
         softWrap = false,
         overflow = TextOverflow.Ellipsis,
@@ -862,57 +901,47 @@ internal fun PersonPhotoCountText(
                 fontSizeSp = nextSp
             }
         },
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth(),
     )
 }
 
 @Composable
 private fun PersonAvatarColumn(
     person: PersonEntity,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
+    val c = OneUi.colors
     Column(
         modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.size(64.dp)
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(RoundedCornerShape(20.dp)),
         ) {
-            val coverFile = person.coverCropPath?.let { File(it) }
-            if (coverFile != null && coverFile.exists()) {
-                AsyncImage(
-                    model = coverFile,
-                    contentDescription = person.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_person),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(IconSizeTokens.XL)
-                    )
-                }
-            }
+            PersonAvatarImage(
+                coverCropPath = person.coverCropPath,
+                personName = person.name,
+                contentDescription = person.name,
+                fallbackIconSize = 28.dp,
+                requestSizePx = 192,
+            )
         }
 
         Spacer(modifier = Modifier.height(6.dp))
 
         Text(
             text = person.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.people_unnamed),
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-            color = MaterialTheme.colorScheme.onSurface,
+            style = OneUi.type.body.copy(fontWeight = FontWeight.Medium),
+            color = c.onSurface,
             maxLines = 1,
             softWrap = false,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
         )
         PersonPhotoCountText(
             count = person.faceCount,
-            baseFontSizeSp = 11.5f
+            baseFontSizeSp = 11.5f,
         )
     }
 }
@@ -925,8 +954,9 @@ fun FeaturePhotoPickerSheet(
     person: PersonEntity,
     photos: List<CoreMediaEntity>,
     onDismissRequest: () -> Unit,
-    onPhotoSelected: (CoreMediaEntity) -> Unit
+    onPhotoSelected: (CoreMediaEntity) -> Unit,
 ) {
+    val c = OneUi.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val haptic = LocalHapticFeedback.current
 
@@ -940,17 +970,17 @@ fun FeaturePhotoPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = c.background,
+        dragHandle = { OneUiSheetHandle() },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(bottom = 16.dp)
+                .padding(bottom = 16.dp),
         ) {
-            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+            Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
                 SheetHeaderRow(
                     title = stringResource(R.string.people_change_feature_photo),
                     subtitle = if (!person.name.isNullOrBlank()) {
@@ -958,7 +988,7 @@ fun FeaturePhotoPickerSheet(
                     } else {
                         stringResource(R.string.people_choose_feature_unnamed)
                     },
-                    onDismiss = onDismissRequest
+                    onDismiss = onDismissRequest,
                 )
             }
 
@@ -969,12 +999,12 @@ fun FeaturePhotoPickerSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(180.dp),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = stringResource(R.string.people_no_photos_for_person),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = OneUi.type.body,
+                        color = c.onSurfaceVariant,
                     )
                 }
             } else {
@@ -983,75 +1013,72 @@ fun FeaturePhotoPickerSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 460.dp)
-                        .padding(horizontal = 16.dp)
-                        .clip(RoundedCornerShape(12.dp)),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                        .padding(horizontal = 10.dp)
+                        .clip(OneUiShapes.TileSmall),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     items(
                         count = photos.size,
-                        key = { photos[it].id }
+                        key = { photos[it].id },
                     ) { index ->
                         val media = photos[index]
                         val isCurrent = currentCoverMediaId == media.id
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = if (isCurrent) {
-                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                            } else null,
+                        Box(
                             modifier = Modifier
                                 .aspectRatio(1f)
-                                .clickable {
+                                .background(c.surfaceContainer)
+                                .then(
+                                    if (isCurrent) Modifier.border(BorderStroke(2.dp, c.accent), RectangleShape)
+                                    else Modifier,
+                                )
+                                .recoilClickable(RecoilKind.Card, RectangleShape) {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     onPhotoSelected(media)
-                                }
+                                },
                         ) {
-                            Box(modifier = Modifier.fillMaxSize()) {
-                                AsyncImage(
-                                    model = android.net.Uri.parse(media.uriString),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
+                            AsyncImage(
+                                model = Uri.parse(media.uriString),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
 
-                                if (isCurrent) {
-                                    Surface(
-                                        shape = ShapeFull,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier
-                                            .padding(8.dp)
-                                            .size(22.dp)
-                                            .align(Alignment.TopEnd)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check),
-                                                contentDescription = stringResource(R.string.people_cd_current_feature),
-                                                tint = MaterialTheme.colorScheme.onPrimary,
-                                                modifier = Modifier.size(13.dp)
-                                            )
-                                        }
-                                    }
+                            if (isCurrent) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(8.dp)
+                                        .size(22.dp)
+                                        .align(Alignment.TopEnd)
+                                        .clip(CircleShape)
+                                        .background(c.accent),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        painter = OneUiIcons.painter(OneUiIcons.Check),
+                                        contentDescription = stringResource(R.string.people_cd_current_feature),
+                                        tint = OneUiGray.G01,
+                                        modifier = Modifier.size(13.dp),
+                                    )
                                 }
+                            }
 
-                                if (media.isVideo) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomEnd)
-                                            .padding(6.dp)
-                                            .size(22.dp)
-                                            .clip(ShapeFull)
-                                            .background(Color.Black.copy(alpha = 0.62f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_play_arrow),
-                                            contentDescription = stringResource(R.string.cd_video),
-                                            tint = Color.White,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                    }
+                            if (media.isVideo) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(6.dp)
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.62f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_play_arrow), // ONEUI-FALLBACK: play_arrow
+                                        contentDescription = stringResource(R.string.cd_video),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp),
+                                    )
                                 }
                             }
                         }
@@ -1061,4 +1088,3 @@ fun FeaturePhotoPickerSheet(
         }
     }
 }
-

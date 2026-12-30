@@ -1,59 +1,53 @@
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
-
 package com.inferno.gallery.ui.people
 
-import androidx.compose.ui.res.stringResource
-
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
+import androidx.compose.ui.unit.sp
 import com.inferno.gallery.R
 import com.inferno.gallery.data.db.PersonEntity
 import com.inferno.gallery.ui.SectionHeader
-import com.inferno.gallery.ui.theme.MotionTokens
-import com.inferno.gallery.ui.theme.ShapeFull
-import com.inferno.gallery.ui.theme.SpacingTokens
-import com.inferno.gallery.ui.utils.pressScale
-import java.io.File
-
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import com.inferno.gallery.ui.theme.ShapeLarge
-import com.inferno.gallery.ui.theme.ShapeMedium
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiCardGroup
+import com.inferno.gallery.ui.oneui.OneUiDuration
+import com.inferno.gallery.ui.oneui.OneUiEasing
+import com.inferno.gallery.ui.oneui.OneUiGray
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.recoilClickable
 
 @Composable
 fun PeopleCarousel(
@@ -62,11 +56,12 @@ fun PeopleCarousel(
     onToggle: () -> Unit,
     onSeeAll: () -> Unit,
     onPersonClick: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
+    val c = OneUi.colors
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(SpacingTokens.S)
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         SectionHeader(
             title = stringResource(R.string.people_title),
@@ -74,77 +69,77 @@ fun PeopleCarousel(
             isExpanded = isExpanded,
             onToggle = onToggle,
             seeAllText = stringResource(R.string.action_show_all),
-            onSeeAll = onSeeAll
+            onSeeAll = onSeeAll,
         )
 
         AnimatedVisibility(
             visible = isExpanded,
-            enter = expandVertically(animationSpec = MotionTokens.snappySpring()) + fadeIn(animationSpec = MotionTokens.snappySpring()),
-            exit = shrinkVertically(animationSpec = MotionTokens.snappySpring()) + fadeOut(animationSpec = MotionTokens.snappySpring())
+            enter = expandVertically(tween(OneUiDuration.Dialog, easing = OneUiEasing.Default)) +
+                fadeIn(tween(OneUiDuration.Short)),
+            exit = shrinkVertically(tween(OneUiDuration.Default, easing = OneUiEasing.Exit)) +
+                fadeOut(tween(OneUiDuration.Short)),
         ) {
             if (people.isNotEmpty()) {
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = SpacingTokens.XS),
-                    horizontalArrangement = Arrangement.spacedBy(SpacingTokens.M)
+                    contentPadding = PaddingValues(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(
                         items = people,
-                        key = { "person_${it.id}" }
+                        key = { "person_${it.id}" },
                     ) { person ->
                         PersonAvatarCard(
                             person = person,
-                            onClick = { onPersonClick(person.id) }
+                            onClick = { onPersonClick(person.id) },
                         )
                     }
                 }
             } else {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = ShapeLarge,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = SpacingTokens.XS)
-                        .clickable(onClick = onSeeAll)
+                OneUiCardGroup(
+                    modifier = Modifier.padding(horizontal = 4.dp),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = SpacingTokens.L, vertical = SpacingTokens.M),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .recoilClickable(RecoilKind.Card, RectangleShape, onClick = onSeeAll)
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(SpacingTokens.M)
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Surface(
-                            shape = ShapeFull,
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(36.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(c.accent.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_person),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                            Icon(
+                                painter = OneUiIcons.painter(OneUiIcons.People),
+                                contentDescription = null,
+                                tint = c.accent,
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.people_and_faces),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                style = OneUi.type.listPrimary,
+                                color = c.onSurface,
                             )
                             Text(
                                 text = stringResource(R.string.people_carousel_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = OneUi.type.listSecondary,
+                                color = c.onSurfaceVariant,
                             )
                         }
 
                         Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_chevron_right),
+                            painter = OneUiIcons.painter(OneUiIcons.ChevronRight),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                            tint = c.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
@@ -157,69 +152,53 @@ fun PeopleCarousel(
 private fun PersonAvatarCard(
     person: PersonEntity,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
-    Column(
+    val cardShape = RoundedCornerShape(20.dp)
+    val c = OneUi.colors
+    Box(
         modifier = modifier
-            .width(88.dp)
-            .pressScale(pressedScale = 0.94f)
-            .clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(SpacingTokens.XS)
+            .width(86.dp)
+            .height(104.dp)
+            .clip(cardShape)
+            .background(c.surfaceContainer)
+            .recoilClickable(RecoilKind.Card, cardShape, onClick = onClick),
     ) {
-        Surface(
-            shape = ShapeFull,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 2.dp,
-            modifier = Modifier.size(72.dp)
-        ) {
-            val coverFile = person.coverCropPath?.let { File(it) }
-            if (coverFile != null && coverFile.exists()) {
-                AsyncImage(
-                    model = coverFile,
-                    contentDescription = person.name ?: stringResource(R.string.person_fallback),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(CircleShape)
+        PersonAvatarImage(
+            coverCropPath = person.coverCropPath,
+            personName = person.name,
+            contentDescription = person.name ?: stringResource(R.string.person_fallback),
+            fallbackIconSize = 30.dp,
+            requestSizePx = 256,
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.72f),
+                        ),
+                    ),
                 )
-            } else {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (!person.name.isNullOrBlank()) {
-                        Text(
-                            text = person.name.take(1).uppercase(),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    } else {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_person),
-                            contentDescription = stringResource(R.string.person_fallback),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(32.dp)
-                        )
-                    }
-                }
-            }
+                .padding(horizontal = 6.dp, vertical = 7.dp),
+        ) {
+            Text(
+                text = person.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.people_unnamed),
+                style = OneUi.type.caption.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.5.sp,
+                ),
+                color = OneUiGray.G01,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
-
-        Text(
-            text = person.name ?: stringResource(R.string.people_unnamed),
-            style = MaterialTheme.typography.labelLarge,
-            color = if (person.name != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        PersonPhotoCountText(
-            count = person.faceCount,
-            baseFontSizeSp = 11.5f
-        )
     }
 }

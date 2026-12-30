@@ -37,13 +37,34 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import android.util.Base64
+import com.inferno.gallery.data.si.SiConnectionState
+import com.inferno.gallery.data.si.SiPeopleSyncEntry
+import com.inferno.gallery.data.si.SiStatus
+import com.inferno.gallery.data.si.SystemIntelligenceClient
+import com.inferno.gallery.workers.utils.AiWorkerCoordinator
 import com.inferno.gallery.update.UpdateManager
 import com.inferno.gallery.update.UpdateState
 import com.inferno.gallery.workers.UpdateCheckWorker
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = SettingsRepository.getInstance(application)
     private val db = DatabaseProvider.getDatabase(application)
+    private val siClient = SystemIntelligenceClient.getInstance(application)
+
+    val useSystemIntelligence: StateFlow<Boolean> = repository.useSystemIntelligenceFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = true
+    )
+
+    private val _siStatus = MutableStateFlow(SiStatus(state = SiConnectionState.NOT_INSTALLED))
+    val siStatus: StateFlow<SiStatus> = _siStatus.asStateFlow()
+
+    private val _siSyncMessage = MutableStateFlow<String?>(null)
+    val siSyncMessage: StateFlow<String?> = _siSyncMessage.asStateFlow()
 
 
     private val _isLoading = MutableStateFlow(true)
@@ -81,6 +102,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 val autoClean = repository.autoCleanTrashEnabledFlow.first()
                 val days = repository.autoCleanTrashDaysFlow.first()
                 setupAutoCleanTrashWorker(autoClean, days)
+                refreshSystemIntelligenceStatusInternal()
             }
         }
 
@@ -157,6 +179,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) {
             repository.updateAiIndexingSchedule(schedule)
             val app = getApplication<Application>()
+            if (repository.useSystemIntelligenceFlow.first() && siClient.inspectStatus().isConnected) {
+                AiWorkerCoordinator.cancelRedundantLocalAiWorkers(app)
+                return@launch
+            }
             val wm = WorkManager.getInstance(app)
             val (aiConfig, galleryExcluded) = com.inferno.gallery.data.ai.AiIndexingSupport.loadScope(app)
 
@@ -761,7 +787,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         .getWorkInfosForUniqueWorkFlow(com.inferno.gallery.workers.OcrModelDownloadWorker.UNIQUE_WORK_NAME)
         .map { it.firstOrNull() }
 
-    val ocrMigrationPromptShown: StateFlow<Boolean> = repository.ocrMigrationPromptShownFlow.stateIn(
+    val ocrMigrationPromptShown: StateFlow<Boolean> = combine(
+        repository.ocrMigrationPromptShownFlow,
+        repository.useSystemIntelligenceFlow,
+        _siStatus
+    ) { shown, useSi, status ->
+        shown || (useSi && (status.state != SiConnectionState.NOT_INSTALLED || siClient.isInstalled()))
+    }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = true
@@ -1749,6 +1781,93 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     suspend fun importSettingsJson(jsonString: String): Int = withContext(Dispatchers.IO) {
         repository.importSettingsFromJson(jsonString)
+    }
+
+    // ── System Intelligence Integration ──
+
+    private suspend fun refreshSystemIntelligenceStatusInternal(): SiStatus {
+        val status = siClient.inspectStatus()
+        _siStatus.value = status
+        if (status.isConnected && repository.useSystemIntelligenceFlow.first()) {
+            AiWorkerCoordinator.cancelRedundantLocalAiWorkers(getApplication())
+        }
+        return status
+    }
+
+    fun refreshSystemIntelligenceStatus() {
+        viewModelScope.launch(Dispatchers.IO) {
+            refreshSystemIntelligenceStatusInternal()
+        }
+    }
+
+    fun setUseSystemIntelligence(enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.updateUseSystemIntelligence(enabled)
+            val status = siClient.inspectStatus()
+            _siStatus.value = status
+            if (enabled && status.isConnected) {
+                AiWorkerCoordinator.cancelRedundantLocalAiWorkers(getApplication())
+            }
+        }
+    }
+
+    fun openSystemIntelligenceSettings() {
+        siClient.openSystemIntelligenceSettings(getApplication())
+    }
+
+    fun clearSiSyncMessage() {
+        _siSyncMessage.value = null
+    }
+
+    fun syncPeopleWithSystemIntelligence() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val status = refreshSystemIntelligenceStatusInternal()
+            if (!status.isConnected) {
+                _siSyncMessage.value = when (status.state) {
+                    SiConnectionState.NOT_INSTALLED -> "System Intelligence is not installed"
+                    SiConnectionState.PERMISSION_REQUIRED -> "Grant System Intelligence permission first"
+                    SiConnectionState.APPROVAL_REQUIRED -> "Approve Open Gallery in System Intelligence Privacy settings"
+                    SiConnectionState.CONNECTED -> null
+                }
+                return@launch
+            }
+
+            // Push any local named/hidden people with centroids to System Intelligence if present
+            val localPeople = runCatching { db.faceDao().getAllPersonsWithCentroids() }
+                .getOrDefault(emptyList())
+                .filter { !it.name.isNullOrBlank() || it.isHidden }
+
+            var importSummary = ""
+            if (localPeople.isNotEmpty()) {
+                val entries = localPeople.map { person ->
+                    val centroid = person.centroid
+                    val b64 = if (centroid != null && centroid.isNotEmpty()) {
+                        val buf = ByteBuffer.allocate(centroid.size * 4).order(ByteOrder.LITTLE_ENDIAN)
+                        centroid.forEach { buf.putFloat(it) }
+                        Base64.encodeToString(buf.array(), Base64.NO_WRAP)
+                    } else {
+                        ""
+                    }
+                    val trimmedName = person.name?.trim().orEmpty()
+                    SiPeopleSyncEntry(
+                        name = trimmedName,
+                        isNamed = trimmedName.isNotEmpty(),
+                        isHidden = person.isHidden,
+                        photoCount = person.faceCount.coerceAtLeast(1),
+                        dim = centroid?.size ?: 0,
+                        descriptorB64 = b64,
+                    )
+                }
+                val payload = SystemIntelligenceClient.buildPeopleSyncJson(entries)
+                val importRes = siClient.importPeopleSyncJson(payload)
+                if (importRes.ok && importRes.received > 0) {
+                    importSummary = " (${importRes.matched} matched, ${importRes.created} added)"
+                }
+            }
+
+            val siPeople = siClient.getPeople(includeHidden = false, includeSingleDay = false)
+            _siSyncMessage.value = "Synced ${siPeople.size} people with System Intelligence$importSummary"
+        }
     }
 }
 

@@ -178,6 +178,7 @@ class SettingsRepository private constructor(private val context: Context) {
         val SHOW_ALBUM_SIZE = booleanPreferencesKey("show_album_size")
         val MERGE_DUPLICATE_ALBUMS = booleanPreferencesKey("merge_duplicate_albums")
         val OCR_INDEXING_ENABLED = booleanPreferencesKey("ocr_indexing_enabled")
+        val USE_SYSTEM_INTELLIGENCE = booleanPreferencesKey("use_system_intelligence")
         val STORY_MUSIC_MUTED = booleanPreferencesKey("story_music_muted")
         val SHOW_MEMORIES = booleanPreferencesKey("show_memories")
         val MEMORIES_DISMISSED = booleanPreferencesKey("memories_dismissed")
@@ -1197,6 +1198,17 @@ class SettingsRepository private constructor(private val context: Context) {
     suspend fun updateOcrIndexingEnabled(enabled: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[OCR_INDEXING_ENABLED] = enabled
+        }
+    }
+
+    val useSystemIntelligenceFlow: Flow<Boolean> = context.dataStore.data
+        .map { preferences ->
+            preferences[USE_SYSTEM_INTELLIGENCE] ?: true
+        }
+
+    suspend fun updateUseSystemIntelligence(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[USE_SYSTEM_INTELLIGENCE] = enabled
         }
     }
 

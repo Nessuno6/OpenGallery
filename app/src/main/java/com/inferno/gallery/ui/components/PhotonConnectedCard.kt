@@ -1,10 +1,7 @@
+// Samsung One UI 9 flat 26dp grouped card primitives (replacing legacy M3E split-corner cards).
 package com.inferno.gallery.ui.components
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,84 +13,58 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiShapes
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.recoilClickable
 
 /**
- * Design tokens and geometric constants for Photon Gallery connected card groupings.
+ * One UI 9 card defaults — flat 26dp container (#FCFCFF light / #17171A dark), zero split-pill seams.
+ * Exported names retained for backward compatibility across existing screens.
  */
 object PhotonConnectedCardDefaults {
-    /** Outer curvature for boundary corners: 28dp (Material 3 Extra Large). */
-    val OuterCornerRadius: Dp = 28.dp
+    val OuterCornerRadius: Dp = 26.dp
+    val InnerCornerRadius: Dp = 0.dp
+    val StandaloneCornerRadius: Dp = 26.dp
+    val ItemSpacing: Dp = 0.dp
+    val ContentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 14.dp)
 
-    /** Inner curvature for adjacent connected seams: 8dp (Material 3 Small). */
-    val InnerCornerRadius: Dp = 8.dp
-
-    /** Default curvature for standalone cards: 16dp (Material 3 Large). */
-    val StandaloneCornerRadius: Dp = 16.dp
-
-    /** Vertical spacing between connected card segments: 2dp. */
-    val ItemSpacing: Dp = 2.dp
-
-    /** Default internal padding for connected card items: 16dp. */
-    val ContentPadding: PaddingValues = PaddingValues(16.dp)
-
-    /** Spring damping ratio for press corner morphing: Medium Bouncy. */
-    val SpringDampingRatio: Float = Spring.DampingRatioMediumBouncy
-
-    /** Spring stiffness for press corner morphing: Medium Low. */
-    val SpringStiffness: Float = Spring.StiffnessMediumLow
-
-    /**
-     * Resolves the static connected shape for an item positioned at [index] within [count] items.
-     */
     fun shapeForPosition(
         index: Int?,
         count: Int?,
         outerCornerRadius: Dp = OuterCornerRadius,
         innerCornerRadius: Dp = InnerCornerRadius,
-        standaloneCornerRadius: Dp = StandaloneCornerRadius
+        standaloneCornerRadius: Dp = StandaloneCornerRadius,
     ): CornerBasedShape {
         return when {
-            index != null && count != null -> {
-                when {
-                    count <= 1 -> RoundedCornerShape(outerCornerRadius)
-                    index == 0 -> RoundedCornerShape(
-                        topStart = outerCornerRadius,
-                        topEnd = outerCornerRadius,
-                        bottomStart = innerCornerRadius,
-                        bottomEnd = innerCornerRadius
-                    )
-                    index == count - 1 -> RoundedCornerShape(
-                        topStart = innerCornerRadius,
-                        topEnd = innerCornerRadius,
-                        bottomStart = outerCornerRadius,
-                        bottomEnd = outerCornerRadius
-                    )
-                    else -> RoundedCornerShape(innerCornerRadius)
-                }
+            index != null && count != null -> when {
+                count <= 1 -> RoundedCornerShape(outerCornerRadius)
+                index == 0 -> RoundedCornerShape(
+                    topStart = outerCornerRadius,
+                    topEnd = outerCornerRadius,
+                    bottomStart = innerCornerRadius,
+                    bottomEnd = innerCornerRadius,
+                )
+                index == count - 1 -> RoundedCornerShape(
+                    topStart = innerCornerRadius,
+                    topEnd = innerCornerRadius,
+                    bottomStart = outerCornerRadius,
+                    bottomEnd = outerCornerRadius,
+                )
+                else -> RoundedCornerShape(innerCornerRadius)
             }
             else -> RoundedCornerShape(standaloneCornerRadius)
         }
@@ -101,65 +72,44 @@ object PhotonConnectedCardDefaults {
 }
 
 /**
- * Photon Gallery Connected Card Grouping.
- *
- * Renders connected card items in an expressive vertical stack with 2dp spacing
- * and optional outer envelope clipping.
- *
- * @param modifier Modifier applied to the outer container.
- * @param shape Optional outer boundary shape to clip the entire grouping.
- * @param clipToOutline When true and [shape] is null, clips the group to the outer 28dp curvature.
- * @param verticalArrangement Spacing arrangement between cards, defaulting to 2dp.
- * @param content Column scope content containing card items.
+ * Samsung One UI 9 flat 26dp card group container (replaces M3E split-seam card stacks).
  */
 @Composable
 fun PhotonConnectedCardGroup(
     modifier: Modifier = Modifier,
     shape: Shape? = null,
-    clipToOutline: Boolean = false,
-    verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(PhotonConnectedCardDefaults.ItemSpacing),
-    content: @Composable ColumnScope.() -> Unit
+    @Suppress("UNUSED_PARAMETER") clipToOutline: Boolean = true,
+    @Suppress("UNUSED_PARAMETER") verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(0.dp),
+    content: @Composable ColumnScope.() -> Unit,
 ) {
-    val containerModifier = when {
-        shape != null -> modifier.clip(shape)
-        clipToOutline -> modifier.clip(RoundedCornerShape(PhotonConnectedCardDefaults.OuterCornerRadius))
-        else -> modifier
-    }
-
+    val resolvedShape = shape ?: OneUiShapes.Card
     Column(
-        modifier = containerModifier,
-        verticalArrangement = verticalArrangement,
-        content = content
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(resolvedShape)
+            .background(OneUi.colors.surface),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+        content = content,
     )
 }
 
 /**
- * Photon Connected Card Group overload that accepts a list of data models.
- *
- * Automatically provides the [index] and total [count] to each item builder so
- * connected seam curvatures are derived seamlessly.
- *
- * @param items List of data items to display.
- * @param modifier Modifier applied to the group container.
- * @param shape Optional outer boundary shape to clip the group.
- * @param clipToOutline When true, clips the container to the outer 28dp radius.
- * @param verticalArrangement Spacing arrangement between cards, defaulting to 2dp.
- * @param itemContent Builder for each card item with index, count, and model item.
+ * List overload for [PhotonConnectedCardGroup].
  */
 @Composable
 fun <T> PhotonConnectedCardGroup(
     items: List<T>,
     modifier: Modifier = Modifier,
     shape: Shape? = null,
-    clipToOutline: Boolean = false,
-    verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(PhotonConnectedCardDefaults.ItemSpacing),
-    itemContent: @Composable ColumnScope.(index: Int, count: Int, item: T) -> Unit
+    clipToOutline: Boolean = true,
+    verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(0.dp),
+    itemContent: @Composable ColumnScope.(index: Int, count: Int, item: T) -> Unit,
 ) {
     PhotonConnectedCardGroup(
         modifier = modifier,
         shape = shape,
         clipToOutline = clipToOutline,
-        verticalArrangement = verticalArrangement
+        verticalArrangement = verticalArrangement,
     ) {
         val totalCount = items.size
         items.forEachIndexed { index, item ->
@@ -169,31 +119,7 @@ fun <T> PhotonConnectedCardGroup(
 }
 
 /**
- * Photon Gallery Connected Card Item with real-time interactive spring press morphing.
- *
- * When idle, corners follow connected group curvature:
- * - Single item (count == 1): 28dp all around.
- * - Top item (index == 0): 28dp top, 8dp bottom seams.
- * - Bottom item (index == count - 1): 8dp top seams, 28dp bottom.
- * - Middle items: 8dp all around.
- * - Standalone: 16dp all around.
- *
- * When pressed, interactive spring physics morph all corner radii towards 28dp using
- * [lerp] and a bouncy spring spec, visually expanding the active item from the group.
- *
- * @param title Primary title text.
- * @param modifier Modifier applied to the card item.
- * @param subtitle Optional secondary subtitle text.
- * @param leadingContent Optional composable slot at the start of the card.
- * @param trailingContent Optional composable slot at the end of the card.
- * @param enabled Whether the card is interactive and fully opaque.
- * @param containerColor Background color for the card container.
- * @param contentPadding Padding applied inside the card.
- * @param onClick Optional click handler; enables ripple and interactive spring morphing.
- * @param index Zero-based position index within the connected group.
- * @param count Total number of items in the connected group.
- * @param shape Optional custom base shape overriding index-derived curvature.
- * @param content Optional extra content placed below the subtitle in the text column.
+ * Samsung One UI 9 flat grouped list row with recoil feedback and 0.5dp inset hairline dividers.
  */
 @Composable
 fun PhotonConnectedCardItem(
@@ -203,104 +129,46 @@ fun PhotonConnectedCardItem(
     leadingContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    containerColor: Color = OneUi.colors.surface,
     contentPadding: PaddingValues = PhotonConnectedCardDefaults.ContentPadding,
     onClick: (() -> Unit)? = null,
     index: Int? = null,
     count: Int? = null,
     shape: CornerBasedShape? = null,
-    content: (@Composable ColumnScope.() -> Unit)? = null
+    content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    val density = LocalDensity.current
+    val c = OneUi.colors
+    val isStandalone = (index == null || count == null || count <= 1)
+    val itemShape: Shape = shape ?: if (isStandalone) OneUiShapes.Card else RectangleShape
+    val showDivider = index != null && count != null && index < count - 1
+    val contentAlpha = if (enabled) 1f else 0.4f
 
-    // Resolve base corner radii in Dp according to connected position or custom shape
-    val (baseTopStart, baseTopEnd, baseBottomEnd, baseBottomStart) = remember(shape, index, count, density) {
-        if (shape != null) {
-            val dummySize = Size(1000f, 1000f)
-            with(density) {
-                listOf(
-                    shape.topStart.toPx(dummySize, this).toDp(),
-                    shape.topEnd.toPx(dummySize, this).toDp(),
-                    shape.bottomEnd.toPx(dummySize, this).toDp(),
-                    shape.bottomStart.toPx(dummySize, this).toDp()
-                )
-            }
-        } else if (index != null && count != null) {
-            when {
-                count <= 1 -> listOf(
-                    PhotonConnectedCardDefaults.OuterCornerRadius,
-                    PhotonConnectedCardDefaults.OuterCornerRadius,
-                    PhotonConnectedCardDefaults.OuterCornerRadius,
-                    PhotonConnectedCardDefaults.OuterCornerRadius
-                )
-                index == 0 -> listOf(
-                    PhotonConnectedCardDefaults.OuterCornerRadius,
-                    PhotonConnectedCardDefaults.OuterCornerRadius,
-                    PhotonConnectedCardDefaults.InnerCornerRadius,
-                    PhotonConnectedCardDefaults.InnerCornerRadius
-                )
-                index == count - 1 -> listOf(
-                    PhotonConnectedCardDefaults.InnerCornerRadius,
-                    PhotonConnectedCardDefaults.InnerCornerRadius,
-                    PhotonConnectedCardDefaults.OuterCornerRadius,
-                    PhotonConnectedCardDefaults.OuterCornerRadius
-                )
-                else -> listOf(
-                    PhotonConnectedCardDefaults.InnerCornerRadius,
-                    PhotonConnectedCardDefaults.InnerCornerRadius,
-                    PhotonConnectedCardDefaults.InnerCornerRadius,
-                    PhotonConnectedCardDefaults.InnerCornerRadius
-                )
-            }
-        } else {
-            listOf(
-                PhotonConnectedCardDefaults.StandaloneCornerRadius,
-                PhotonConnectedCardDefaults.StandaloneCornerRadius,
-                PhotonConnectedCardDefaults.StandaloneCornerRadius,
-                PhotonConnectedCardDefaults.StandaloneCornerRadius
-            )
-        }
-    }
-
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    // Animate press progress with bouncy spring physics
-    val pressProgress by animateFloatAsState(
-        targetValue = if (isPressed && enabled && onClick != null) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = PhotonConnectedCardDefaults.SpringDampingRatio,
-            stiffness = PhotonConnectedCardDefaults.SpringStiffness
-        ),
-        label = "PhotonConnectedCardPressMorph"
-    )
-
-    // Morph corner radii towards 28dp via lerp
-    val targetRadius = PhotonConnectedCardDefaults.OuterCornerRadius
-    val currentTopStart = lerp(baseTopStart, targetRadius, pressProgress).coerceAtLeast(0.dp)
-    val currentTopEnd = lerp(baseTopEnd, targetRadius, pressProgress).coerceAtLeast(0.dp)
-    val currentBottomEnd = lerp(baseBottomEnd, targetRadius, pressProgress).coerceAtLeast(0.dp)
-    val currentBottomStart = lerp(baseBottomStart, targetRadius, pressProgress).coerceAtLeast(0.dp)
-
-    val morphShape = RoundedCornerShape(
-        topStart = currentTopStart,
-        topEnd = currentTopEnd,
-        bottomEnd = currentBottomEnd,
-        bottomStart = currentBottomStart
-    )
-
-    val contentAlpha = if (enabled) 1f else 0.38f
-
-    @Composable
-    fun CardBody() {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(itemShape)
+            .background(containerColor),
+    ) {
         CompositionLocalProvider(
-            LocalContentColor provides MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha)
+            LocalContentColor provides c.onSurface.copy(alpha = contentAlpha),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(
+                        if (onClick != null) {
+                            Modifier.recoilClickable(
+                                kind = RecoilKind.List,
+                                shape = RectangleShape,
+                                enabled = enabled,
+                                onClick = onClick,
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
                     .padding(contentPadding),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (leadingContent != null) {
                     Box(modifier = Modifier.padding(end = 16.dp)) {
@@ -308,148 +176,65 @@ fun PhotonConnectedCardItem(
                     }
                 }
 
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha)
+                        style = OneUi.type.listPrimary,
+                        color = c.onSurface.copy(alpha = contentAlpha),
                     )
-
                     if (subtitle != null) {
                         Text(
                             text = subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.70f * contentAlpha)
+                            style = OneUi.type.listSecondary,
+                            color = c.onSurfaceVariant.copy(alpha = contentAlpha),
                         )
                     }
-
                     content?.invoke(this)
                 }
 
-                Spacer(modifier = Modifier.weight(1f))
-
                 if (trailingContent != null) {
+                    Spacer(modifier = Modifier.padding(start = 12.dp))
                     trailingContent()
                 }
             }
         }
-    }
 
-    if (onClick != null) {
-        Surface(
-            onClick = onClick,
-            enabled = enabled,
-            shape = morphShape,
-            color = containerColor,
-            interactionSource = interactionSource,
-            modifier = modifier
-                .fillMaxWidth()
-                .clip(morphShape)
-        ) {
-            CardBody()
-        }
-    } else {
-        Surface(
-            shape = morphShape,
-            color = containerColor,
-            modifier = modifier
-                .fillMaxWidth()
-                .clip(morphShape)
-        ) {
-            CardBody()
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = if (leadingContent != null) 64.dp else 20.dp, end = 20.dp),
+                thickness = 0.5.dp,
+                color = c.divider,
+            )
         }
     }
 }
 
 /**
- * Photon Connected Card Container Wrapper.
- *
- * Wraps arbitrary child composables (e.g. settings rows, switches, custom pickers)
- * inside a connected card Surface with index-aware curvature and interactive spring
- * press morphing.
+ * Samsung One UI 9 flat grouped wrapper (zero corner-morphing bounce or split seams).
  */
 @Composable
 fun PhotonConnectedCardWrapper(
     index: Int,
     count: Int,
     modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    content: @Composable () -> Unit
+    containerColor: Color = OneUi.colors.surface,
+    content: @Composable () -> Unit,
 ) {
-    val density = LocalDensity.current
-    val (baseTopStart, baseTopEnd, baseBottomEnd, baseBottomStart) = remember(index, count, density) {
-        when {
-            count <= 1 -> listOf(
-                PhotonConnectedCardDefaults.OuterCornerRadius,
-                PhotonConnectedCardDefaults.OuterCornerRadius,
-                PhotonConnectedCardDefaults.OuterCornerRadius,
-                PhotonConnectedCardDefaults.OuterCornerRadius
-            )
-            index == 0 -> listOf(
-                PhotonConnectedCardDefaults.OuterCornerRadius,
-                PhotonConnectedCardDefaults.OuterCornerRadius,
-                PhotonConnectedCardDefaults.InnerCornerRadius,
-                PhotonConnectedCardDefaults.InnerCornerRadius
-            )
-            index == count - 1 -> listOf(
-                PhotonConnectedCardDefaults.InnerCornerRadius,
-                PhotonConnectedCardDefaults.InnerCornerRadius,
-                PhotonConnectedCardDefaults.OuterCornerRadius,
-                PhotonConnectedCardDefaults.OuterCornerRadius
-            )
-            else -> listOf(
-                PhotonConnectedCardDefaults.InnerCornerRadius,
-                PhotonConnectedCardDefaults.InnerCornerRadius,
-                PhotonConnectedCardDefaults.InnerCornerRadius,
-                PhotonConnectedCardDefaults.InnerCornerRadius
+    val c = OneUi.colors
+    val itemShape: Shape = if (count <= 1) OneUiShapes.Card else RectangleShape
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(itemShape)
+            .background(containerColor),
+    ) {
+        content()
+        if (index < count - 1) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                thickness = 0.5.dp,
+                color = c.divider,
             )
         }
     }
-
-    var isPressed by remember { mutableStateOf(false) }
-    val pressProgress by animateFloatAsState(
-        targetValue = if (isPressed) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = PhotonConnectedCardDefaults.SpringDampingRatio,
-            stiffness = PhotonConnectedCardDefaults.SpringStiffness
-        ),
-        label = "PhotonConnectedCardPressMorph"
-    )
-
-    val targetRadius = PhotonConnectedCardDefaults.OuterCornerRadius
-    val currentTopStart = lerp(baseTopStart, targetRadius, pressProgress).coerceAtLeast(0.dp)
-    val currentTopEnd = lerp(baseTopEnd, targetRadius, pressProgress).coerceAtLeast(0.dp)
-    val currentBottomEnd = lerp(baseBottomEnd, targetRadius, pressProgress).coerceAtLeast(0.dp)
-    val currentBottomStart = lerp(baseBottomStart, targetRadius, pressProgress).coerceAtLeast(0.dp)
-
-    val morphShape = RoundedCornerShape(
-        topStart = currentTopStart,
-        topEnd = currentTopEnd,
-        bottomEnd = currentBottomEnd,
-        bottomStart = currentBottomStart
-    )
-
-    Surface(
-        shape = morphShape,
-        color = containerColor,
-        modifier = modifier
-            .fillMaxWidth()
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        if (event.changes.any { it.pressed }) {
-                            isPressed = true
-                        } else if (event.changes.all { !it.pressed }) {
-                            isPressed = false
-                        }
-                    }
-                }
-            }
-            .clip(morphShape)
-    ) {
-        content()
-    }
 }
-

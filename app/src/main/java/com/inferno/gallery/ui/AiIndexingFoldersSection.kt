@@ -1,7 +1,7 @@
 package com.inferno.gallery.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,27 +15,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -49,7 +44,16 @@ import com.inferno.gallery.data.ai.AiFolderScopeMode
 import com.inferno.gallery.data.ai.AiIndexingFeature
 import com.inferno.gallery.data.ai.AiIndexingFolderConfig
 import com.inferno.gallery.data.ai.ExcludedAiDataSummary
-import com.inferno.gallery.ui.theme.ShapeFull
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiChip
+import com.inferno.gallery.ui.oneui.OneUiDialog
+import com.inferno.gallery.ui.oneui.OneUiDimens
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.OneUiShapes
+import com.inferno.gallery.ui.oneui.OneUiSwitch
+import com.inferno.gallery.ui.oneui.OneUiTextButton
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.recoilClickable
 import java.text.NumberFormat
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -66,10 +70,11 @@ fun AiIndexingFoldersSection(
     onSetFolderIncluded: (AiIndexingFeature?, String, Boolean) -> Unit,
     onPurgeExcludedData: () -> Unit
 ) {
-    var expandedFolder by remember { mutableStateOf<String?>(null) }
-    var searchQuery by remember { mutableStateOf("") }
-    var sortByCount by remember { mutableStateOf(true) }
-    var showPurgeConfirmDialog by remember { mutableStateOf(false) }
+    val c = OneUi.colors
+    var expandedFolder by rememberSaveable { mutableStateOf<String?>(null) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var sortByCount by rememberSaveable { mutableStateOf(true) }
+    var showPurgeConfirmDialog by rememberSaveable { mutableStateOf(false) }
 
     val numberFormat = remember { NumberFormat.getIntegerInstance() }
     val mergedFolders = remember(allFolders, imageBucketCounts) {
@@ -125,41 +130,40 @@ fun AiIndexingFoldersSection(
     }
 
     if (showPurgeConfirmDialog) {
-        AlertDialog(
+        OneUiDialog(
             onDismissRequest = { showPurgeConfirmDialog = false },
-            title = {
-                Text(stringResource(R.string.ai_folders_delete_dialog_title), style = MaterialTheme.typography.titleLarge)
-            },
-            text = {
-                Text(
-                    stringResource(R.string.ai_folders_delete_dialog_msg, excludedDataSummary.totalCount),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            title = stringResource(R.string.ai_folders_delete_dialog_title),
+            buttons = {
+                OneUiTextButton(
+                    text = stringResource(R.string.action_cancel),
+                    onClick = { showPurgeConfirmDialog = false }
                 )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showPurgeConfirmDialog = false
-                        onPurgeExcludedData()
-                    }
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .recoilClickable(RecoilKind.Button, CircleShape) {
+                            showPurgeConfirmDialog = false
+                            onPurgeExcludedData()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        stringResource(R.string.ai_folders_delete_confirm),
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.SemiBold
+                        text = stringResource(R.string.ai_folders_delete_confirm),
+                        style = OneUi.type.button,
+                        color = c.negative
                     )
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPurgeConfirmDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
             }
-        )
+        ) {
+            Text(
+                text = stringResource(R.string.ai_folders_delete_dialog_msg, excludedDataSummary.totalCount),
+                style = OneUi.type.body,
+                color = c.onSurfaceVariant
+            )
+        }
     }
 
-    // ── Card 1: Slim Coverage Header Card ──
+    // ── Card 1: Coverage Summary Card (OneUiCardGroup) ───────────────────────
     val coverageFraction = if (totalItemsInLibrary > 0) {
         (coveredPhotos.toFloat() / totalItemsInLibrary.toFloat()).coerceIn(0f, 1f)
     } else {
@@ -174,7 +178,7 @@ fun AiIndexingFoldersSection(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
@@ -188,11 +192,11 @@ fun AiIndexingFoldersSection(
                                 numberFormat.format(coveredPhotos),
                                 numberFormat.format(totalItemsInLibrary)
                             ),
-                            style = MaterialTheme.typography.titleMedium.copy(
+                            style = OneUi.type.listPrimary.copy(
                                 fontWeight = FontWeight.Medium,
                                 fontFeatureSettings = "tnum"
                             ),
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = c.onSurface
                         )
                         Text(
                             text = stringResource(
@@ -201,11 +205,11 @@ fun AiIndexingFoldersSection(
                                 mergedFolders.size,
                                 coveragePct
                             ),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Medium,
+                            style = OneUi.type.listSecondary.copy(
+                                fontWeight = FontWeight.SemiBold,
                                 fontFeatureSettings = "tnum"
                             ),
-                            color = MaterialTheme.colorScheme.primary
+                            color = c.accent
                         )
                     }
 
@@ -213,9 +217,10 @@ fun AiIndexingFoldersSection(
                         progress = { coverageFraction },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(6.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            .height(6.dp)
+                            .clip(CircleShape),
+                        color = c.accent,
+                        trackColor = c.surfaceContainer,
                         strokeCap = StrokeCap.Round
                     )
 
@@ -227,8 +232,8 @@ fun AiIndexingFoldersSection(
                         } else {
                             stringResource(R.string.ai_folders_customize_hint)
                         },
-                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = OneUi.type.listSecondary.copy(fontFeatureSettings = "tnum"),
+                        color = c.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -237,106 +242,99 @@ fun AiIndexingFoldersSection(
         )
     )
 
-    // ── Single-Line Search + Sort Strip ──
+    // ── Single-Line Search + Sort Capsules ───────────────────────────────────
     if (mergedFolders.isNotEmpty()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(horizontal = OneUiDimens.PageMargin, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                shape = ShapeFull,
-                color = MaterialTheme.colorScheme.surfaceContainer,
+            Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .height(42.dp)
+                    .clip(CircleShape)
+                    .background(c.surface)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Icon(
+                    painter = OneUiIcons.painter(OneUiIcons.Search),
+                    contentDescription = null,
+                    tint = c.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_search),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        if (searchQuery.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.ai_folders_search_short),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        BasicTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            modifier = Modifier.fillMaxWidth()
+                    if (searchQuery.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.ai_folders_search_short),
+                            style = OneUi.type.body,
+                            color = c.onSurfaceVariant.copy(alpha = 0.72f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(
-                            onClick = { searchQuery = "" },
-                            modifier = Modifier.size(22.dp)
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
-                                contentDescription = stringResource(R.string.ai_folders_clear_cd),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        singleLine = true,
+                        textStyle = OneUi.type.body.copy(color = c.onSurface),
+                        cursorBrush = SolidColor(c.accent),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (searchQuery.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .recoilClickable(RecoilKind.Button, CircleShape) { searchQuery = "" },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = OneUiIcons.painter(OneUiIcons.Close),
+                            contentDescription = stringResource(R.string.ai_folders_clear_cd),
+                            tint = c.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
                     }
                 }
             }
 
-            Surface(
-                shape = ShapeFull,
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                onClick = { sortByCount = !sortByCount },
-                modifier = Modifier.height(40.dp)
+            Row(
+                modifier = Modifier
+                    .height(42.dp)
+                    .clip(CircleShape)
+                    .background(c.surface)
+                    .recoilClickable(RecoilKind.Button, CircleShape) { sortByCount = !sortByCount }
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_sort),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = stringResource(
-                            if (sortByCount) R.string.ai_folders_sort_most_short
-                            else R.string.ai_folders_sort_az
-                        ),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+                Icon(
+                    painter = OneUiIcons.painter(OneUiIcons.Sort),
+                    contentDescription = null,
+                    tint = c.onSurface,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = stringResource(
+                        if (sortByCount) R.string.ai_folders_sort_most_short
+                        else R.string.ai_folders_sort_az
+                    ),
+                    style = OneUi.type.chip,
+                    color = c.onSurface
+                )
             }
         }
     }
 
-    // ── Connected Folder Stack ──
+    // ── Folder List Card (OneUiCardGroup) ────────────────────────────────────
     if (mergedFolders.isEmpty()) {
         SettingsGroupCard(
             items = listOf(
@@ -392,55 +390,45 @@ fun AiIndexingFoldersSection(
                     }
                     else -> stringResource(R.string.ai_folders_items_only, countFormatted)
                 }
-                val subLineColor = if (!allOn && anyOn) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
+                val subLineColor = if (!allOn && anyOn) c.accent else c.onSurfaceVariant
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (anyOn) Modifier else Modifier.alpha(0.70f))
+                        .then(if (anyOn) Modifier else Modifier.alpha(0.68f))
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(
                                 if (isEnabled) {
-                                    Modifier.clickable {
+                                    Modifier.recoilClickable(RecoilKind.List, RectangleShape) {
                                         expandedFolder = if (isExpanded) null else folderName
                                     }
                                 } else {
                                     Modifier
                                 }
                             )
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (anyOn) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainer
-                            },
-                            contentColor = if (anyOn) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(40.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(OneUiShapes.Thumb)
+                                .background(
+                                    if (anyOn) c.accent.copy(alpha = 0.14f) else c.surfaceContainer
+                                ),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(
-                                        if (anyOn) R.drawable.ic_ms_folder else R.drawable.ic_ms_folder_off
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = ImageVector.vectorResource(
+                                    if (anyOn) R.drawable.ic_ms_folder else R.drawable.ic_ms_folder_off
+                                ),
+                                contentDescription = null,
+                                tint = if (anyOn) c.accent else c.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
 
                         Spacer(modifier = Modifier.width(14.dp))
@@ -452,8 +440,8 @@ fun AiIndexingFoldersSection(
                             ) {
                                 Text(
                                     text = folderName,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    style = OneUi.type.listPrimary,
+                                    color = c.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
@@ -467,7 +455,7 @@ fun AiIndexingFoldersSection(
                                             if (isExpanded) R.string.ai_folders_collapse_cd
                                             else R.string.ai_folders_expand_cd
                                         ),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                        tint = c.onSurfaceVariant.copy(alpha = 0.7f),
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -475,7 +463,7 @@ fun AiIndexingFoldersSection(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = subLineText,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                style = OneUi.type.listSecondary.copy(fontFeatureSettings = "tnum"),
                                 color = subLineColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -484,21 +472,12 @@ fun AiIndexingFoldersSection(
 
                         Spacer(modifier = Modifier.width(12.dp))
 
-                        Switch(
+                        OneUiSwitch(
                             checked = anyOn,
                             onCheckedChange = if (isEnabled) {
                                 { newValue -> onSetFolderIncluded(null, folderName, newValue) }
                             } else null,
-                            enabled = isEnabled,
-                            thumbContent = {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(
-                                        if (anyOn) R.drawable.ic_ms_check else R.drawable.ic_ms_close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
+                            enabled = isEnabled
                         )
                     }
 
@@ -506,26 +485,26 @@ fun AiIndexingFoldersSection(
                         FlowRow(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 70.dp, end = 16.dp, bottom = 14.dp),
+                                .padding(start = 70.dp, end = 20.dp, bottom = 14.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            FolderFeatureChip(
-                                label = chipTextLabel,
+                            OneUiChip(
+                                text = chipTextLabel,
                                 selected = ocrOn,
                                 onClick = {
                                     onSetFolderIncluded(AiIndexingFeature.OCR_TEXT, folderName, !ocrOn)
                                 }
                             )
-                            FolderFeatureChip(
-                                label = chipFacesLabel,
+                            OneUiChip(
+                                text = chipFacesLabel,
                                 selected = faceOn,
                                 onClick = {
                                     onSetFolderIncluded(AiIndexingFeature.FACE_RECOGNITION, folderName, !faceOn)
                                 }
                             )
-                            FolderFeatureChip(
-                                label = chipVisualLabel,
+                            OneUiChip(
+                                text = chipVisualLabel,
                                 selected = smartOn,
                                 onClick = {
                                     onSetFolderIncluded(AiIndexingFeature.SMART_SEARCH, folderName, !smartOn)
@@ -540,7 +519,7 @@ fun AiIndexingFoldersSection(
         SettingsGroupCard(items = folderItems)
     }
 
-    // ── Bottom Behavior Rules & Cleanup ──
+    // ── Bottom Behavior Rules & Cleanup Card ─────────────────────────────────
     val footerItems = mutableListOf<@Composable () -> Unit>()
 
     footerItems.add {
@@ -573,38 +552,35 @@ fun AiIndexingFoldersSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { showPurgeConfirmDialog = true }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .recoilClickable(RecoilKind.List, RectangleShape) { showPurgeConfirmDialog = true }
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Surface(
-                    shape = ShapeFull,
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.size(36.dp)
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(c.negative.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_delete),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    Icon(
+                        painter = OneUiIcons.painter(OneUiIcons.Delete),
+                        contentDescription = null,
+                        tint = c.negative,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.ai_folders_delete_skipped_title, excludedDataSummary.totalCount),
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.Medium,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = MaterialTheme.colorScheme.error
+                        style = OneUi.type.listPrimary.copy(fontFeatureSettings = "tnum"),
+                        color = c.negative
                     )
                     Text(
                         text = stringResource(R.string.ai_folders_delete_skipped_sub),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = OneUi.type.listSecondary,
+                        color = c.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -627,82 +603,47 @@ private fun BehaviorToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val c = OneUi.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .recoilClickable(RecoilKind.List, RectangleShape) { onCheckedChange(!checked) }
+            .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(
-            shape = ShapeFull,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(36.dp)
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(c.surfaceContainer),
+            contentAlignment = Alignment.Center
         ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = c.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
         }
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface
+                style = OneUi.type.listPrimary,
+                color = c.onSurface
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = OneUi.type.listSecondary,
+                color = c.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
-        Switch(
+        OneUiSwitch(
             checked = checked,
-            onCheckedChange = null,
-            thumbContent = {
-                Icon(
-                    imageVector = ImageVector.vectorResource(
-                        if (checked) R.drawable.ic_ms_check else R.drawable.ic_ms_close
-                    ),
-                    contentDescription = null,
-                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                )
-            }
+            onCheckedChange = null
         )
     }
-}
-
-@Composable
-private fun FolderFeatureChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        leadingIcon = if (selected) {
-            {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check),
-                    contentDescription = null,
-                    modifier = Modifier.size(15.dp)
-                )
-            }
-        } else null,
-        label = {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium
-            )
-        }
-    )
 }

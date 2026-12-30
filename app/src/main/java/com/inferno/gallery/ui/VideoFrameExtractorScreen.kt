@@ -104,6 +104,12 @@ import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.inferno.gallery.R
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiDimens
+import com.inferno.gallery.ui.oneui.OneUiGray
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.recoilClickable
 import com.inferno.gallery.ui.theme.MotionTokens
 import com.inferno.gallery.ui.theme.PhotonStudioTheme
 import com.inferno.gallery.ui.theme.ShapeFull
@@ -470,19 +476,17 @@ fun VideoFrameExtractorScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            FilledTonalIconButton(
-                onClick = onBack,
-                shape = CircleShape,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ),
-                modifier = Modifier.size(40.dp)
+            Box(
+                modifier = Modifier
+                    .size(OneUiDimens.ActionSlot)
+                    .recoilClickable(RecoilKind.Button, CircleShape, onClick = onBack),
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
+                    painter = OneUiIcons.painter(OneUiIcons.Back),
                     contentDescription = stringResource(R.string.cd_back),
-                    modifier = Modifier.size(20.dp)
+                    tint = OneUi.colors.onSurface,
+                    modifier = Modifier.size(OneUiDimens.IconSize)
                 )
             }
 
@@ -606,7 +610,7 @@ fun VideoFrameExtractorScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.White.copy(alpha = shutterFlashAlpha.value))
+                        .background(OneUiGray.G01.copy(alpha = shutterFlashAlpha.value))
                 )
             }
 
@@ -803,32 +807,39 @@ fun VideoFrameExtractorScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FilledTonalButton(
-                        onClick = { shareFrame() },
-                        enabled = !isSaving && !isSharing && hasFirstFrame,
-                        shape = ShapeFull,
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        ),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                        modifier = Modifier.height(48.dp)
+                    Row(
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(CircleShape)
+                            .background(OneUi.colors.surfaceContainer)
+                            .recoilClickable(
+                                kind = RecoilKind.Button,
+                                shape = CircleShape,
+                                enabled = !isSaving && !isSharing && hasFirstFrame,
+                                onClick = { shareFrame() }
+                            )
+                            .padding(horizontal = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
                     ) {
                         if (isSharing) {
                             CircularProgressIndicator(
                                 strokeWidth = 2.dp,
+                                color = OneUi.colors.accent,
                                 modifier = Modifier.size(18.dp)
                             )
                         } else {
                             Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_share),
+                                painter = OneUiIcons.painter(OneUiIcons.Share),
                                 contentDescription = stringResource(R.string.detail_share),
+                                tint = OneUi.colors.onSurface,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = stringResource(R.string.detail_share),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                                style = OneUi.type.button,
+                                color = OneUi.colors.onSurface
                             )
                         }
                     }
@@ -1021,13 +1032,13 @@ private fun InteractiveFilmstripScrubber(
                 .width(playheadWidthDp)
                 .fillMaxHeight()
                 .background(
-                    color = MaterialTheme.colorScheme.primary,
-                    shape = RoundedCornerShape(3.dp)
+                    color = OneUi.colors.accent,
+                    shape = CircleShape
                 )
                 .border(
                     width = 0.75.dp,
-                    color = Color.White.copy(alpha = 0.85f),
-                    shape = RoundedCornerShape(3.dp)
+                    color = OneUiGray.G01.copy(alpha = 0.85f),
+                    shape = CircleShape
                 )
         )
     }
@@ -1038,22 +1049,22 @@ private fun NudgePillButton(
     label: String,
     onClick: () -> Unit
 ) {
-    FilledTonalButton(
-        onClick = onClick,
-        shape = ShapeLarge,
-        colors = ButtonDefaults.filledTonalButtonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            contentColor = MaterialTheme.colorScheme.onSurface
-        ),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        modifier = Modifier.height(38.dp)
+    Box(
+        modifier = Modifier
+            .height(38.dp)
+            .clip(CircleShape)
+            .background(OneUi.colors.surfaceContainer)
+            .recoilClickable(RecoilKind.Button, CircleShape, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium.copy(
+            style = OneUi.type.chip.copy(
                 fontWeight = FontWeight.SemiBold,
                 fontFeatureSettings = "tnum"
-            )
+            ),
+            color = OneUi.colors.onSurface
         )
     }
 }

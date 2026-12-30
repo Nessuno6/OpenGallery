@@ -1,44 +1,49 @@
+@file:OptIn(ExperimentalSharedTransitionApi::class)
+
 package com.inferno.gallery.ui
 
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ElevatedButton
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -47,21 +52,34 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.inferno.gallery.R
 import com.inferno.gallery.data.AlbumLayoutMode
 import com.inferno.gallery.ui.components.AlbumShapePickerSheet
-import com.inferno.gallery.ui.components.ExpressiveFilledIconButton
+import com.inferno.gallery.ui.components.DisplayAndSortBottomSheet
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiAction
+import com.inferno.gallery.ui.oneui.OneUiCapsuleButton
+import com.inferno.gallery.ui.oneui.OneUiDimens
+import com.inferno.gallery.ui.oneui.OneUiGoToTop
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.OneUiTopActionPill
+import com.inferno.gallery.ui.oneui.OneUiTopEdgeVeil
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.oneUiGlass
+import com.inferno.gallery.ui.oneui.recoilClickable
 import com.inferno.gallery.ui.theme.AlbumShapes
-import com.inferno.gallery.ui.theme.IconSizeTokens
-import com.inferno.gallery.ui.theme.ShapeFull
-import com.inferno.gallery.ui.theme.SpacingTokens
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.launch
 
 /**
- * Dedicated destination screen displaying all pinned albums.
- * Follows the "No Outlines Policy" and clean Material 3 Expressive styling.
+ * One UI 9 dedicated "Pinned albums" sub-page.
+ * - Clean 64dp header (< chevron + 20sp Bold title + sort) docking into glass pills on scroll.
+ * - Adaptive 3 / 5 / 6 columns with portrait 5:6 26dp album cards and One UI empty state.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun PinnedAlbumsScreen(
     galleryViewModel: GalleryViewModel,
@@ -85,152 +103,133 @@ fun PinnedAlbumsScreen(
     val context = LocalContext.current
     val resources = androidx.compose.ui.platform.LocalResources.current
     val haptic = LocalHapticFeedback.current
+    val c = OneUi.colors
+    val hazeState = remember { HazeState() }
+    val scope = rememberCoroutineScope()
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(SpacingTokens.S)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.pinned_albums),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                        )
-                        if (userPinnedAlbums.isNotEmpty()) {
-                            Surface(
-                                shape = ShapeFull,
-                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                shadowElevation = 0.dp
-                            ) {
-                                Text(
-                                    text = userPinnedAlbums.size.toString(),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = SpacingTokens.S, vertical = 2.dp)
-                                )
-                            }
-                        }
-                    }
-                },
-                navigationIcon = {
-                    ExpressiveFilledIconButton(
-                        onClick = onBackClick,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        )
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
-                            contentDescription = stringResource(R.string.action_close),
-                            modifier = Modifier.size(IconSizeTokens.L)
-                        )
-                    }
-                },
-                actions = {
-                    if (userPinnedAlbums.isNotEmpty()) {
-                        ExpressiveFilledIconButton(
-                            onClick = { showDisplaySortSheet = true },
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                contentColor = MaterialTheme.colorScheme.onSurface
-                            )
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_sort),
-                                contentDescription = stringResource(R.string.menu_sort_order),
-                                modifier = Modifier.size(IconSizeTokens.L)
-                            )
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
-            )
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(c.background)
+    ) {
+        val isMedium = maxWidth >= 600.dp
+        val isExpanded = maxWidth >= 840.dp
+        val sideMargin = if (isMedium) 16.dp else OneUiDimens.PageMargin
+        val effectiveColumns = remember(albumsGridCellsCount, isMedium, isExpanded) {
+            when {
+                isExpanded -> (albumsGridCellsCount + 3).coerceIn(5, 6)
+                isMedium -> (albumsGridCellsCount + 2).coerceIn(4, 5)
+                else -> albumsGridCellsCount.coerceIn(2, 4)
+            }
         }
-    ) { innerPadding ->
+
         if (userPinnedAlbums.isEmpty()) {
-            // Empty State
+            // One UI 9 empty state (references/07 §17)
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(SpacingTokens.XL)
+                    .padding(top = statusTop + OneUiDimens.ToolbarHeight, bottom = navBottom)
+                    .padding(horizontal = 32.dp)
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Surface(
-                        shape = ShapeFull,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.size(72.dp),
-                        shadowElevation = 0.dp
+                    Box(
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(CircleShape)
+                            .background(c.surface),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_pin),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(36.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_pin), // ONEUI-FALLBACK: push_pin
+                            contentDescription = null,
+                            tint = c.accent,
+                            modifier = Modifier.size(34.dp)
+                        )
                     }
-                    Spacer(modifier = Modifier.height(SpacingTokens.M))
+                    Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = stringResource(R.string.pinned_albums_empty_title),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        style = OneUi.type.subpageTitle.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold),
+                        color = c.onSurface,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(SpacingTokens.XS))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = stringResource(R.string.pinned_albums_empty_sub),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = OneUi.type.body,
+                        color = c.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(SpacingTokens.L))
-                    ElevatedButton(
-                        onClick = onBackClick,
-                        shape = ShapeFull,
-                        colors = ButtonDefaults.elevatedButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        ),
-                        elevation = ButtonDefaults.elevatedButtonElevation(defaultElevation = 0.dp)
-                    ) {
-                        Text(text = stringResource(R.string.action_done))
-                    }
+                    Spacer(modifier = Modifier.height(22.dp))
+                    OneUiCapsuleButton(
+                        text = stringResource(R.string.action_done),
+                        onClick = onBackClick
+                    )
                 }
+            }
+
+            // Simple 64dp sub-page top bar
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .height(OneUiDimens.ToolbarHeight)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(OneUiDimens.ActionSlot)
+                        .recoilClickable(RecoilKind.Button, CircleShape, onClick = onBackClick),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = OneUiIcons.painter(OneUiIcons.Back),
+                        contentDescription = stringResource(R.string.action_close),
+                        tint = c.onSurface,
+                        modifier = Modifier.size(OneUiDimens.IconSize)
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.pinned_albums),
+                    style = OneUi.type.subpageTitle,
+                    color = c.onSurface
+                )
             }
         } else {
             val lazyGridState = rememberLazyGridState()
-            val screenWidthDp = com.inferno.gallery.ui.utils.rememberScreenWidthDp()
-            val effectiveAlbumsCols = com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.adaptiveAlbumGridColumns(albumsGridCellsCount, screenWidthDp)
+            val isScrolled by remember {
+                derivedStateOf {
+                    lazyGridState.firstVisibleItemIndex > 0 || lazyGridState.firstVisibleItemScrollOffset > 36
+                }
+            }
+            val showGoTop by remember {
+                derivedStateOf { lazyGridState.firstVisibleItemIndex > 9 }
+            }
 
-            Box(modifier = Modifier.fillMaxSize()) {
-                LazyVerticalGrid(
-                columns = if (albumLayoutMode == AlbumLayoutMode.LIST) GridCells.Fixed(1) else GridCells.Fixed(effectiveAlbumsCols),
+            LazyVerticalGrid(
+                columns = if (albumLayoutMode == AlbumLayoutMode.LIST) GridCells.Fixed(1) else GridCells.Fixed(effectiveColumns),
                 state = lazyGridState,
                 contentPadding = PaddingValues(
-                    start = SpacingTokens.L,
-                    end = SpacingTokens.L,
-                    top = innerPadding.calculateTopPadding() + SpacingTokens.M,
-                    bottom = innerPadding.calculateBottomPadding() + SpacingTokens.XXL
+                    start = sideMargin,
+                    end = sideMargin,
+                    top = statusTop + OneUiDimens.ToolbarHeight + 4.dp,
+                    bottom = navBottom + 32.dp
                 ),
-                verticalArrangement = if (albumLayoutMode == AlbumLayoutMode.LIST) {
-                    Arrangement.spacedBy(SpacingTokens.S)
-                } else {
-                    Arrangement.spacedBy(SpacingTokens.L)
-                },
-                horizontalArrangement = Arrangement.spacedBy(SpacingTokens.M),
-                modifier = Modifier.fillMaxSize()
+                verticalArrangement = Arrangement.spacedBy(if (albumLayoutMode == AlbumLayoutMode.LIST) 8.dp else 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(hazeState)
             ) {
                 items(
                     items = userPinnedAlbums,
@@ -241,7 +240,6 @@ fun PinnedAlbumsScreen(
                         else -> bucket.bucketName
                     }
                     var showCardMenu by remember { mutableStateOf(false) }
-
                     val albumShape = remember(customShapes, bucket.bucketName) {
                         AlbumShapes.getShape(customShapes[bucket.bucketName])
                     }
@@ -277,48 +275,151 @@ fun PinnedAlbumsScreen(
                             )
                         }
 
-                        // Context menu for pinned album
-                        AlbumDropdownMenu(
-                            expanded = showCardMenu,
-                            onDismissRequest = { showCardMenu = false },
-                            bucketName = bucket.bucketName,
-                            isUserPinned = true,
-                            hasCustomCover = customCovers.containsKey(bucket.bucketName),
-                            hasCustomShape = customShapes.containsKey(bucket.bucketName),
-                            onTogglePin = {
-                                galleryViewModel.togglePinAlbum(bucket.bucketName) { success ->
-                                    if (!success) {
-                                        Toast.makeText(context, resources.getString(R.string.toast_unable_unpin_album), Toast.LENGTH_SHORT).show()
+                        if (showCardMenu) {
+                            AlbumDropdownMenu(
+                                expanded = true,
+                                onDismissRequest = { showCardMenu = false },
+                                bucketName = bucket.bucketName,
+                                isUserPinned = true,
+                                hasCustomCover = customCovers.containsKey(bucket.bucketName),
+                                hasCustomShape = customShapes.containsKey(bucket.bucketName),
+                                onTogglePin = {
+                                    galleryViewModel.togglePinAlbum(bucket.bucketName) { success ->
+                                        if (!success) {
+                                            Toast.makeText(context, resources.getString(R.string.toast_unable_unpin_album), Toast.LENGTH_SHORT).show()
+                                        }
                                     }
-                                }
-                            },
-                            onChangeCover = { onChangeCover(bucket.bucketName) },
-                            onDeleteCover = { onDeleteCover(bucket.bucketName) },
-                            onChangeShape = { shapePickerBucket = bucket },
-                            onResetShape = { galleryViewModel.removeAlbumCustomShape(bucket.bucketName) },
-                            onDelete = { albumToDelete = bucket }
+                                },
+                                onChangeCover = { onChangeCover(bucket.bucketName) },
+                                onDeleteCover = { onDeleteCover(bucket.bucketName) },
+                                onChangeShape = { shapePickerBucket = bucket },
+                                onResetShape = { galleryViewModel.removeAlbumCustomShape(bucket.bucketName) },
+                                onDelete = { albumToDelete = bucket }
+                            )
+                        }
+                    }
+                }
+            }
+
+            OneUiTopEdgeVeil(hazeState, Modifier.align(Alignment.TopCenter))
+
+            if (!isScrolled) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .height(OneUiDimens.ToolbarHeight)
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(OneUiDimens.ActionSlot)
+                            .recoilClickable(RecoilKind.Button, CircleShape, onClick = onBackClick),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = OneUiIcons.painter(OneUiIcons.Back),
+                            contentDescription = stringResource(R.string.action_close),
+                            tint = c.onSurface,
+                            modifier = Modifier.size(OneUiDimens.IconSize)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.pinned_albums),
+                        style = OneUi.type.subpageTitle,
+                        color = c.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(c.surfaceContainer)
+                            .padding(horizontal = 9.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = userPinnedAlbums.size.toString(),
+                            style = OneUi.type.caption,
+                            color = c.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    Box(
+                        modifier = Modifier
+                            .size(OneUiDimens.ActionSlot)
+                            .recoilClickable(RecoilKind.Button, CircleShape) { showDisplaySortSheet = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = OneUiIcons.painter(OneUiIcons.Sort),
+                            contentDescription = stringResource(R.string.menu_sort_order),
+                            tint = c.onSurface,
+                            modifier = Modifier.size(OneUiDimens.IconSize)
                         )
                     }
                 }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .statusBarsPadding()
+                        .padding(top = OneUiDimens.TopPillTopOffset, start = OneUiDimens.TopPillEndMargin)
+                        .size(OneUiDimens.TopPillHeight)
+                        .oneUiGlass(hazeState, CircleShape)
+                        .recoilClickable(RecoilKind.Button, CircleShape, onClick = onBackClick),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = OneUiIcons.painter(OneUiIcons.Back),
+                        contentDescription = stringResource(R.string.action_close),
+                        tint = c.onSurface,
+                        modifier = Modifier.size(OneUiDimens.IconSize)
+                    )
+                }
+
+                OneUiTopActionPill(
+                    actions = listOf(
+                        OneUiAction(
+                            icon = OneUiIcons.painter(OneUiIcons.Sort),
+                            label = stringResource(R.string.menu_sort_order),
+                            onClick = { showDisplaySortSheet = true }
+                        )
+                    ),
+                    hazeState = hazeState,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(top = OneUiDimens.TopPillTopOffset, end = OneUiDimens.TopPillEndMargin)
+                )
+            }
+
+            OneUiGoToTop(
+                visible = showGoTop,
+                icon = OneUiIcons.painter(OneUiIcons.GoToTop),
+                hazeState = hazeState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 16.dp)
+            ) {
+                scope.launch { lazyGridState.animateScrollToItem(0) }
             }
 
             com.inferno.gallery.ui.components.ExpressiveScrollBar(
                 gridState = lazyGridState,
                 totalItemsCount = userPinnedAlbums.size,
-                labelProvider = { index ->
-                    userPinnedAlbums.getOrNull(index)?.bucketName
-                },
+                labelProvider = { index -> userPinnedAlbums.getOrNull(index)?.bucketName },
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(
-                        top = innerPadding.calculateTopPadding(),
-                        bottom = innerPadding.calculateBottomPadding()
-                    )
+                    .padding(top = statusTop + OneUiDimens.ToolbarHeight, bottom = navBottom)
             )
         }
-        }
 
-        // Custom shape picker sheet
         val pickerBucket = shapePickerBucket
         if (pickerBucket != null) {
             AlbumShapePickerSheet(
@@ -332,9 +433,7 @@ fun PinnedAlbumsScreen(
                     galleryViewModel.removeAlbumCustomShape(pickerBucket.bucketName)
                     shapePickerBucket = null
                 },
-                onDismissRequest = {
-                    shapePickerBucket = null
-                }
+                onDismissRequest = { shapePickerBucket = null }
             )
         }
 
@@ -350,7 +449,7 @@ fun PinnedAlbumsScreen(
         }
 
         if (showDisplaySortSheet) {
-            com.inferno.gallery.ui.components.DisplayAndSortBottomSheet(
+            DisplayAndSortBottomSheet(
                 isAlbumsScreen = true,
                 albumLayoutMode = albumLayoutMode,
                 onAlbumLayoutModeChange = { galleryViewModel.setAlbumLayoutMode(it) },
@@ -361,4 +460,3 @@ fun PinnedAlbumsScreen(
         }
     }
 }
-

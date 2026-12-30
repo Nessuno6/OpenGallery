@@ -36,6 +36,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -56,18 +57,41 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import com.inferno.gallery.data.si.SiConnectionState
+import com.inferno.gallery.data.si.SiStatus
 import com.inferno.gallery.ui.components.FourQuadrantColorSwatch
-import com.inferno.gallery.ui.components.PhotonConnectedCardDefaults
-import com.inferno.gallery.ui.components.PhotonConnectedCardGroup
-import com.inferno.gallery.ui.components.PhotonConnectedCardWrapper
 import com.inferno.gallery.ui.components.PhotonBackButton
 import com.inferno.gallery.ui.components.PhotonCloseButton
 import com.inferno.gallery.ui.components.PhotonHeaderIconButton
 import com.inferno.gallery.ui.components.PhotonCustomColorSection
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiAccentButton
+import com.inferno.gallery.ui.oneui.OneUiAction
+import com.inferno.gallery.ui.oneui.OneUiBottomEdgeVeil
+import com.inferno.gallery.ui.oneui.OneUiCapsuleButton
+import com.inferno.gallery.ui.oneui.OneUiCardGroup
+import com.inferno.gallery.ui.oneui.OneUiChip
+import com.inferno.gallery.ui.oneui.OneUiDialog
+import com.inferno.gallery.ui.oneui.OneUiDimens
+import com.inferno.gallery.ui.oneui.OneUiGray
+import com.inferno.gallery.ui.oneui.OneUiHeroScaffold
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.OneUiListRow
+import com.inferno.gallery.ui.oneui.OneUiSectionLabel
+import com.inferno.gallery.ui.oneui.OneUiShapes
+import com.inferno.gallery.ui.oneui.OneUiSwitch
+import com.inferno.gallery.ui.oneui.OneUiTextButton
+import com.inferno.gallery.ui.oneui.OneUiTopEdgeVeil
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.oneUiGlass
+import com.inferno.gallery.ui.oneui.recoilClickable
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import com.inferno.gallery.ui.theme.ThemePalettes
 import com.inferno.gallery.ui.theme.ShapeEdgeTop
 import androidx.compose.material3.BottomSheetDefaults
@@ -122,6 +146,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.Dispatchers
@@ -138,6 +163,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -148,6 +174,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -196,7 +223,8 @@ fun SettingsScreen(
     onBackClick: () -> Unit = {},
     activeSection: String? = null,
     onActiveSectionChange: (String?) -> Unit = {},
-    onNavigateToVault: () -> Unit = {}
+    onNavigateToVault: () -> Unit = {},
+    isFloatingPanel: Boolean = false
 ) {
     val themeMode by viewModel.themeMode.collectAsState()
     val useMaterialYou by viewModel.useMaterialYou.collectAsState()
@@ -272,6 +300,16 @@ fun SettingsScreen(
     val autoLoopVideos by viewModel.autoLoopVideosEnabled.collectAsState()
     val autoCheckUpdates by viewModel.autoCheckUpdates.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
+
+    val useSystemIntelligence by viewModel.useSystemIntelligence.collectAsState()
+    val siStatus by viewModel.siStatus.collectAsState()
+    val siSyncMessage by viewModel.siSyncMessage.collectAsState()
+    val siPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        viewModel.refreshSystemIntelligenceStatus()
+    }
+    var localFallbackExpanded by rememberSaveable { mutableStateOf(false) }
 
     val smartSearchModelDownloaded by viewModel.smartSearchModelDownloaded.collectAsState()
     val smartSearchBackend by viewModel.smartSearchBackend.collectAsState()
@@ -439,98 +477,58 @@ fun SettingsScreen(
 
 
     if (showCuratedPalettesCard) {
-        Dialog(
+        OneUiDialog(
             onDismissRequest = { showCuratedPalettesCard = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+            title = stringResource(R.string.setting_color_palette),
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth(0.92f),
+            buttons = {
+                OneUiCapsuleButton(
+                    text = stringResource(R.string.action_close),
+                    onClick = { showCuratedPalettesCard = false }
+                )
+            }
         ) {
-            Card(
-                modifier = Modifier.fillMaxWidth(0.94f),
-                shape = ShapeExtraLarge,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+            Text(
+                text = stringResource(R.string.setting_color_palette_sub),
+                style = OneUi.type.listSecondary,
+                color = OneUi.colors.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+
+            val allPalettes = remember { ThemePalettes.allPalettes }
+            val chunkedPalettes = remember(allPalettes) { allPalettes.chunked(4) }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
+                chunkedPalettes.forEach { rowPalettes ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.Top
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text(
-                                text = stringResource(R.string.setting_color_palette),
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = stringResource(R.string.setting_color_palette_sub),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                        rowPalettes.forEach { palette ->
+                            val isSelected = !useMaterialYou && colorPresetName != "dynamic" && (colorPresetName == palette.id)
+                            FourQuadrantColorSwatch(
+                                palette = palette,
+                                isSelected = isSelected,
+                                onClick = {
+                                    viewModel.setUseMaterialYou(false)
+                                    viewModel.setColorPresetName(palette.id)
+                                },
+                                modifier = Modifier.weight(1f)
                             )
                         }
-
-                        IconButton(
-                            onClick = { showCuratedPalettesCard = false }
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
-                                contentDescription = stringResource(R.string.action_close),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    val allPalettes = remember { ThemePalettes.allPalettes }
-                    val chunkedPalettes = remember(allPalettes) { allPalettes.chunked(4) }
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        chunkedPalettes.forEach { rowPalettes ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                rowPalettes.forEach { palette ->
-                                    val isSelected = !useMaterialYou && colorPresetName != "dynamic" && (colorPresetName == palette.id)
-                                    FourQuadrantColorSwatch(
-                                        palette = palette,
-                                        isSelected = isSelected,
-                                        onClick = {
-                                            viewModel.setUseMaterialYou(false)
-                                            viewModel.setColorPresetName(palette.id)
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                if (rowPalettes.size < 4) {
-                                    repeat(4 - rowPalettes.size) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
-                                }
+                        if (rowPalettes.size < 4) {
+                            repeat(4 - rowPalettes.size) {
+                                Spacer(modifier = Modifier.weight(1f))
                             }
                         }
-                    }
-
-                    FilledTonalButton(
-                        onClick = { showCuratedPalettesCard = false },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = CircleShape
-                    ) {
-                        Text(
-                            text = stringResource(R.string.action_close),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
-                        )
                     }
                 }
             }
@@ -966,9 +964,109 @@ fun SettingsScreen(
         lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
     }
 
-    Surface(
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshSystemIntelligenceStatus()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val oneUiColors = OneUi.colors
+    var panelSection by rememberSaveable { mutableStateOf(activeSection) }
+    androidx.compose.runtime.LaunchedEffect(activeSection) {
+        panelSection = activeSection
+    }
+    val currentSection = if (isFloatingPanel) panelSection else activeSection
+
+    val selectSection: (String) -> Unit = { target ->
+        if (isFloatingPanel) {
+            panelSection = target
+        }
+        onActiveSectionChange(target)
+    }
+
+    val handleBack: () -> Unit = {
+        if (isFloatingPanel && panelSection != null) {
+            panelSection = null
+            onActiveSectionChange(null)
+        } else {
+            onBackClick()
+        }
+    }
+
+    val settingsHeaderTitle = when (currentSection) {
+        "System Intelligence" -> "System Intelligence"
+        "Look & Feel" -> stringResource(R.string.category_theme_display)
+        "Timeline & Albums" -> stringResource(R.string.category_timeline_albums)
+        "Navigation & Toolbars" -> stringResource(R.string.category_nav_toolbars)
+        "Media Viewer" -> stringResource(R.string.category_media_viewer)
+        "Customize Toolbars" -> stringResource(R.string.customize_toolbars_title)
+        "General" -> stringResource(R.string.category_general)
+        "Smart Search & OCR" -> stringResource(R.string.smart_search)
+        "AI Indexing Folders" -> stringResource(R.string.setting_folders_to_index)
+        "Excluded Folders" -> stringResource(R.string.setting_excluded_folders_category)
+        "Privacy & Security" -> stringResource(R.string.category_security_privacy)
+        "About" -> "About Open Gallery"
+        "Update Log" -> stringResource(R.string.setting_update_log)
+        null -> "Gallery settings"
+        else -> currentSection
+    }
+
+    val currentUpdateSummary = when (val state = updateState) {
+        is com.inferno.gallery.update.UpdateState.Checking -> stringResource(R.string.update_status_checking)
+        is com.inferno.gallery.update.UpdateState.UpdateAvailable -> stringResource(R.string.update_status_available, state.info.latestVersion)
+        is com.inferno.gallery.update.UpdateState.Downloading -> "Downloading v${state.info.latestVersion} · ${(state.progress * 100).toInt()}%"
+        is com.inferno.gallery.update.UpdateState.UpToDate -> stringResource(R.string.update_status_uptodate, BuildConfig.VERSION_NAME)
+        is com.inferno.gallery.update.UpdateState.ReadyToInstall -> stringResource(R.string.update_status_downloaded, state.info.latestVersion)
+        is com.inferno.gallery.update.UpdateState.Error -> state.message
+        is com.inferno.gallery.update.UpdateState.Idle -> "v${BuildConfig.VERSION_NAME}"
+    }
+    val hasAccentUpdateValue = updateState is com.inferno.gallery.update.UpdateState.UpdateAvailable ||
+        updateState is com.inferno.gallery.update.UpdateState.ReadyToInstall ||
+        updateState is com.inferno.gallery.update.UpdateState.Checking ||
+        updateState is com.inferno.gallery.update.UpdateState.UpToDate
+
+    val siNumberFormat = remember { java.text.NumberFormat.getIntegerInstance() }
+    val siCompactStatus = when (siStatus.state) {
+        SiConnectionState.CONNECTED -> "Connected · ${siNumberFormat.format(siStatus.totalItems)} indexed"
+        SiConnectionState.PERMISSION_REQUIRED -> "Permission needed · Tap to grant access"
+        SiConnectionState.APPROVAL_REQUIRED -> "Approval needed · Tap to approve"
+        SiConnectionState.NOT_INSTALLED -> "Standalone local AI active"
+    }
+    val siCompactStatusIsAccent = siStatus.state != SiConnectionState.NOT_INSTALLED
+
+    val themeModeLabel = when (themeMode) {
+        ThemeMode.SYSTEM -> stringResource(R.string.setting_theme_system)
+        ThemeMode.LIGHT -> stringResource(R.string.setting_theme_light)
+        ThemeMode.DARK -> stringResource(R.string.setting_theme_dark)
+    }
+
+    val localModelsSummary = remember(
+        smartSearchModelDownloaded,
+        faceModelDownloaded,
+        ocrModelDownloaded,
+        cutoutModelDownloaded
+    ) {
+        val installed = buildList {
+            if (smartSearchModelDownloaded) add("Visual Search")
+            if (faceModelDownloaded) add("Faces")
+            if (ocrModelDownloaded) add("OCR")
+            if (cutoutModelDownloaded) add("Cutout")
+        }
+        if (installed.isEmpty()) "No standalone local ONNX models downloaded"
+        else "Local models ready: ${installed.joinToString(" · ")}"
+    }
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
+            .background(oneUiColors.background)
+            .padding(contentPadding)
             .pointerInput(allowInteractions) {
                 if (!allowInteractions) {
                     awaitPointerEventScope {
@@ -978,279 +1076,342 @@ fun SettingsScreen(
                         }
                     }
                 }
-            },
-        color = MaterialTheme.colorScheme.surface
+            }
     ) {
-        Column(
-            modifier = Modifier
-                .padding(contentPadding)
-                .fillMaxSize()
-        ) {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 0.dp
-            ) {
+        val isShortWindow = maxHeight < 480.dp
+
+        val renderGallerySettingsRoot: @Composable () -> Unit = {
+            // ── Top Standalone Featured Card (System Intelligence toggle + drill-down) ──
+            OneUiCardGroup {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .statusBarsPadding()
-                        .height(56.dp)
-                        .padding(horizontal = 8.dp),
+                        .heightIn(min = 58.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    PhotonBackButton(onClick = onBackClick)
-                    val settingsHeaderTitle = when (activeSection) {
-                        "Look & Feel" -> stringResource(R.string.category_theme_display)
-                        "Timeline & Albums" -> stringResource(R.string.category_timeline_albums)
-                        "Navigation & Toolbars" -> stringResource(R.string.category_nav_toolbars)
-                        "Media Viewer" -> stringResource(R.string.category_media_viewer)
-                        "Customize Toolbars" -> stringResource(R.string.customize_toolbars_title)
-                        "General" -> stringResource(R.string.category_general)
-                        "Smart Search & OCR" -> stringResource(R.string.smart_search)
-                        "AI Indexing Folders" -> stringResource(R.string.setting_folders_to_index)
-                        "Excluded Folders" -> stringResource(R.string.setting_excluded_folders_category)
-                        "Privacy & Security" -> stringResource(R.string.category_security_privacy)
-                        "About" -> stringResource(R.string.category_about)
-                        "Update Log" -> stringResource(R.string.setting_update_log)
-                        null -> stringResource(R.string.settings_title)
-                        else -> activeSection
-                    }
-                    Text(
-                        settingsHeaderTitle,
-                        style = MaterialTheme.typography.headlineMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    Column(
                         modifier = Modifier
-                            .padding(start = 12.dp)
                             .weight(1f)
+                            .recoilClickable(RecoilKind.List, RectangleShape) {
+                                selectSection("System Intelligence")
+                            }
+                            .padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)
+                    ) {
+                        Text(
+                            text = "System Intelligence",
+                            style = OneUi.type.listPrimary.copy(fontSize = 16.sp),
+                            color = oneUiColors.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = siCompactStatus,
+                            style = OneUi.type.listSecondary.copy(fontFeatureSettings = "tnum"),
+                            color = if (siCompactStatusIsAccent) oneUiColors.accent else oneUiColors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(0.5.dp)
+                            .height(24.dp)
+                            .background(oneUiColors.divider)
                     )
-                    if (activeSection == "Smart Search & OCR") {
-                        Surface(
-                            shape = ShapeFull,
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            onClick = { showAiPrivacySheet = true },
-                            modifier = Modifier.padding(end = 8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_shield_lock),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.ai_on_device_pill),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                    } else if (activeSection == "AI Indexing Folders") {
-                        val allFoldersForHeader by galleryViewModel.allBucketNames.collectAsState()
-                        val nonHiddenFolders = remember(
-                            allFoldersForHeader,
-                            imageBucketCounts,
-                            aiIndexingConfig.respectGalleryExcluded,
-                            galleryExcludedFolders
-                        ) {
-                            (allFoldersForHeader + imageBucketCounts.keys)
-                                .map { it.trim() }
-                                .filter { it.isNotEmpty() && it != "Trash" }
-                                .distinct()
-                                .filter { !(aiIndexingConfig.respectGalleryExcluded && it in galleryExcludedFolders) }
-                        }
-                        val allFoldersActive = nonHiddenFolders.isNotEmpty() && nonHiddenFolders.all { folder ->
-                            com.inferno.gallery.data.ai.AiIndexingFeature.entries.any { feature ->
-                                aiIndexingConfig.isBucketEligible(feature, folder, galleryExcludedFolders)
-                            }
-                        }
-                        Surface(
-                            shape = ShapeFull,
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            onClick = { viewModel.setAllAiFoldersSelection(!allFoldersActive) },
-                            modifier = Modifier.padding(end = 8.dp)
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    if (allFoldersActive) R.string.ai_folders_skip_all_short
-                                    else R.string.ai_folders_scan_all_short
-                                ),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                    Box(
+                        modifier = Modifier.padding(start = 14.dp, end = 20.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        OneUiSwitch(
+                            checked = useSystemIntelligence,
+                            onCheckedChange = { viewModel.setUseSystemIntelligence(it) }
+                        )
+                    }
+                }
+            }
+
+            // ── Viewing ──────────────────────────────────────────────────────
+            OneUiSectionLabel(text = "Viewing")
+            OneUiCardGroup {
+                GallerySettingsToggleRow(
+                    title = stringResource(R.string.setting_video_autoplay),
+                    checked = autoplayWithSound,
+                    showDivider = true,
+                    onCheckedChange = { viewModel.setAutoplayWithSoundEnabled(it) }
+                )
+                GallerySettingsToggleRow(
+                    title = stringResource(R.string.setting_video_auto_loop),
+                    checked = autoLoopVideos,
+                    showDivider = true,
+                    onCheckedChange = { viewModel.setAutoLoopVideosEnabled(it) }
+                )
+                GallerySettingsToggleRow(
+                    title = stringResource(R.string.setting_max_brightness_title),
+                    checked = maxBrightnessEnabled,
+                    showDivider = true,
+                    onCheckedChange = { viewModel.setMaxBrightnessEnabled(it) }
+                )
+                if (isHdrSupported) {
+                    GallerySettingsToggleRow(
+                        title = stringResource(R.string.settings_ultra_hdr_title),
+                        checked = hdrDisplayEnabled,
+                        showDivider = true,
+                        onCheckedChange = { viewModel.setHdrDisplayEnabled(it) }
+                    )
+                }
+                GallerySettingsToggleRow(
+                    title = stringResource(R.string.setting_photo_stacks),
+                    checked = photoStacksEnabled,
+                    showDivider = true,
+                    onCheckedChange = { viewModel.setPhotoStacksEnabled(it) }
+                )
+                GallerySettingsNavRow(
+                    title = stringResource(R.string.category_theme_display),
+                    value = themeModeLabel,
+                    showDivider = true,
+                    onClick = { selectSection("Look & Feel") }
+                )
+                GallerySettingsNavRow(
+                    title = stringResource(R.string.category_media_viewer),
+                    showDivider = false,
+                    onClick = { selectSection("Media Viewer") }
+                )
+            }
+
+            // ── Editing ──────────────────────────────────────────────────────
+            OneUiSectionLabel(text = "Editing")
+            OneUiCardGroup {
+                GallerySettingsNavRow(
+                    title = "Photo assist & System Intelligence",
+                    value = if (siStatus.isConnected && useSystemIntelligence) "Connected" else null,
+                    showDivider = true,
+                    onClick = { selectSection("System Intelligence") }
+                )
+                GallerySettingsNavRow(
+                    title = stringResource(R.string.smart_search),
+                    showDivider = true,
+                    onClick = { selectSection("Smart Search & OCR") }
+                )
+                GallerySettingsToggleRow(
+                    title = stringResource(R.string.ai_engine_cutout_title),
+                    checked = viewerSubjectCutoutEnabled,
+                    showDivider = true,
+                    onCheckedChange = { viewModel.setViewerSubjectCutoutEnabled(it) }
+                )
+                GallerySettingsToggleRow(
+                    title = stringResource(R.string.setting_viewer_text_selection_title),
+                    checked = viewerTextSelectionEnabled,
+                    showDivider = true,
+                    onCheckedChange = { viewModel.setViewerTextSelectionEnabled(it) }
+                )
+                GallerySettingsNavRow(
+                    title = stringResource(R.string.customize_toolbars_title),
+                    showDivider = true,
+                    onClick = { selectSection("Customize Toolbars") }
+                )
+                GallerySettingsNavRow(
+                    title = stringResource(R.string.category_nav_toolbars),
+                    showDivider = false,
+                    onClick = { selectSection("Navigation & Toolbars") }
+                )
+            }
+
+            // ── Stories ──────────────────────────────────────────────────────
+            OneUiSectionLabel(text = "Stories")
+            OneUiCardGroup {
+                GallerySettingsToggleRow(
+                    title = stringResource(R.string.setting_memories),
+                    checked = showMemories,
+                    showDivider = true,
+                    onCheckedChange = { viewModel.setShowMemories(it) }
+                )
+                GallerySettingsNavRow(
+                    title = stringResource(R.string.category_timeline_albums),
+                    showDivider = false,
+                    onClick = { selectSection("Timeline & Albums") }
+                )
+            }
+            GallerySettingsCaption(
+                text = "Automatically highlight throwback moments and curated stories on the Collections tab."
+            )
+
+            // ── Albums ───────────────────────────────────────────────────────
+            OneUiSectionLabel(text = "Albums")
+            OneUiCardGroup {
+                GallerySettingsToggleRow(
+                    title = stringResource(R.string.setting_show_album_size),
+                    checked = showAlbumSize,
+                    showDivider = true,
+                    onCheckedChange = { viewModel.setShowAlbumSize(it) }
+                )
+                GallerySettingsToggleRow(
+                    title = stringResource(R.string.setting_show_hidden),
+                    checked = showHiddenAlbums,
+                    showDivider = true,
+                    onCheckedChange = { viewModel.setShowHiddenAlbums(it) }
+                )
+                GallerySettingsNavRow(
+                    title = stringResource(R.string.setting_excluded_folders_category),
+                    value = if (effectiveGalleryExcluded.isNotEmpty()) "${effectiveGalleryExcluded.size} hidden" else null,
+                    showDivider = false,
+                    onClick = { selectSection("Excluded Folders") }
+                )
+            }
+            GallerySettingsCaption(
+                text = "Show only the albums you select on the Albums tab instead of showing hidden or excluded folders."
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OneUiCardGroup {
+                GallerySettingsToggleRow(
+                    title = stringResource(R.string.setting_merge_duplicate_albums),
+                    checked = mergeDuplicateAlbums,
+                    showDivider = false,
+                    onCheckedChange = { viewModel.setMergeDuplicateAlbums(it) }
+                )
+            }
+
+            // ── Privacy & storage ────────────────────────────────────────────
+            OneUiSectionLabel(text = "Privacy & storage")
+            OneUiCardGroup {
+                GallerySettingsNavRow(
+                    title = stringResource(R.string.category_security_privacy),
+                    value = if (appLockEnabled) "App lock on" else null,
+                    showDivider = true,
+                    onClick = { selectSection("Privacy & Security") }
+                )
+                GallerySettingsNavRow(
+                    title = stringResource(R.string.vault_title),
+                    showDivider = true,
+                    onClick = onNavigateToVault
+                )
+                GallerySettingsToggleRow(
+                    title = stringResource(R.string.setting_confirm_delete),
+                    checked = confirmDelete,
+                    showDivider = true,
+                    onCheckedChange = { viewModel.setConfirmDeleteEnabled(it) }
+                )
+                GallerySettingsToggleRow(
+                    title = stringResource(R.string.setting_strip_metadata_title),
+                    checked = stripMetadataOnShare,
+                    showDivider = true,
+                    onCheckedChange = { viewModel.setStripMetadataOnShare(it) }
+                )
+                GallerySettingsNavRow(
+                    title = stringResource(R.string.category_general),
+                    showDivider = false,
+                    onClick = { selectSection("General") }
+                )
+            }
+            GallerySettingsCaption(
+                text = "Manage App Lock, Private Vault, trash cleanup, and settings backup."
+            )
+
+            // ── About Open Gallery ───────────────────────────────────────────
+            OneUiSectionLabel(text = "About Open Gallery")
+            OneUiCardGroup {
+                GallerySettingsNavRow(
+                    title = "About Open Gallery",
+                    value = "v${BuildConfig.VERSION_NAME}",
+                    showDivider = true,
+                    onClick = { selectSection("About") }
+                )
+                GallerySettingsNavRow(
+                    title = stringResource(R.string.about_check_updates),
+                    value = if (hasAccentUpdateValue) currentUpdateSummary else null,
+                    summary = if (!hasAccentUpdateValue) "Tap to check GitHub Releases" else null,
+                    showDivider = true,
+                    onClick = {
+                        haptic.tick()
+                        viewModel.checkForUpdates()
+                    }
+                )
+                GallerySettingsNavRow(
+                    title = "Release notes / Changelog",
+                    showDivider = true,
+                    onClick = { selectSection("Update Log") }
+                )
+                GallerySettingsNavRow(
+                    title = stringResource(R.string.about_licenses),
+                    showDivider = false,
+                    onClick = { showLicensesDialog = true }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+
+        val subpageTrailingHeaderAction: @Composable (String?) -> Unit = { currentDetail ->
+            if (currentDetail == "Smart Search & OCR") {
+                OneUiChip(
+                    text = stringResource(R.string.ai_on_device_pill),
+                    selected = true,
+                    onClick = { showAiPrivacySheet = true },
+                    modifier = Modifier.padding(end = 4.dp)
+                )
+            } else if (currentDetail == "AI Indexing Folders") {
+                val allFoldersForHeader by galleryViewModel.allBucketNames.collectAsState()
+                val nonHiddenFolders = remember(
+                    allFoldersForHeader,
+                    imageBucketCounts,
+                    aiIndexingConfig.respectGalleryExcluded,
+                    galleryExcludedFolders
+                ) {
+                    (allFoldersForHeader + imageBucketCounts.keys)
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() && it != "Trash" }
+                        .distinct()
+                        .filter { !(aiIndexingConfig.respectGalleryExcluded && it in galleryExcludedFolders) }
+                }
+                val allFoldersActive = nonHiddenFolders.isNotEmpty() && nonHiddenFolders.all { folder ->
+                    com.inferno.gallery.data.ai.AiIndexingFeature.entries.any { feature ->
+                        aiIndexingConfig.isBucketEligible(feature, folder, galleryExcludedFolders)
+                    }
+                }
+                OneUiChip(
+                    text = stringResource(
+                        if (allFoldersActive) R.string.ai_folders_skip_all_short
+                        else R.string.ai_folders_scan_all_short
+                    ),
+                    selected = true,
+                    onClick = { viewModel.setAllAiFoldersSelection(!allFoldersActive) },
+                    modifier = Modifier.padding(end = 4.dp)
+                )
+            }
+        }
+
+        val detailPane: @Composable (Modifier, String) -> Unit = { paneModifier, activeDetail ->
+            // ── Sub-Screens (One UI 9 Flat 26dp Grouped Cards) ───────────────
+            Column(
+                modifier = paneModifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                when (activeDetail) {
+                    "System Intelligence" -> {
+                        Box(modifier = Modifier.padding(horizontal = OneUiDimens.PageMargin)) {
+                            SystemIntelligenceFeaturedCard(
+                                useSystemIntelligence = useSystemIntelligence,
+                                siStatus = siStatus,
+                                siSyncMessage = siSyncMessage,
+                                localFallbackExpanded = localFallbackExpanded,
+                                localModelsSummary = localModelsSummary,
+                                onToggleUseSystemIntelligence = { viewModel.setUseSystemIntelligence(it) },
+                                onGrantPermission = {
+                                    siPermissionLauncher.launch("com.nessuno6.systemintelligence.permission.ACCESS_INDEXED_FILES")
+                                },
+                                onOpenSiSettings = { viewModel.openSystemIntelligenceSettings() },
+                                onRefreshStatus = { viewModel.refreshSystemIntelligenceStatus() },
+                                onSyncPeople = { viewModel.syncPeopleWithSystemIntelligence() },
+                                onClearSyncMessage = { viewModel.clearSiSyncMessage() },
+                                onToggleLocalFallback = { localFallbackExpanded = !localFallbackExpanded },
+                                onOpenLocalAiSettings = { selectSection("Smart Search & OCR") }
                             )
                         }
                     }
-                }
-            }
 
-            val topLevelSections = remember {
-                setOf(
-                    "General", "Look & Feel", "Timeline & Albums", "Media Viewer",
-                    "Navigation & Toolbars", "Smart Search & OCR",
-                    "Privacy & Security", "Backup & Reset", "About"
-                )
-            }
-            val section = activeSection
-            val showTwoPane = isExpandedTablet && (section == null || section in topLevelSections)
-            val detailSection = if (showTwoPane && section == null) "General" else section
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .widthIn(
-                        max = if (showTwoPane) 1080.dp
-                        else com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.TabletSettingsMaxWidth
-                    )
-                    .fillMaxWidth()
-                    .align(Alignment.CenterHorizontally)
-            ) {
-                val categoriesPane: @Composable (Modifier) -> Unit = { paneModifier ->
-                // ── Main Settings Categories View (9 Categories: 4 + 4 + 1) ────
-                Column(
-                    modifier = paneModifier
-                        .verticalScroll(rememberScrollState())
-                        .padding(vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    SettingsGroupCard(
-                        title = null,
-                        items = listOf(
-                            {
-                                SettingsCategoryRow(
-                                    title = stringResource(R.string.category_general),
-                                    subtitle = stringResource(R.string.settings_category_general_sub),
-                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_settings),
-                                    iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                    iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    onClick = { onActiveSectionChange("General") }
-                                )
-                            },
-                            {
-                                SettingsCategoryRow(
-                                    title = stringResource(R.string.category_theme_display),
-                                    subtitle = stringResource(R.string.settings_category_theme_sub),
-                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_palette),
-                                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    iconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    onClick = { onActiveSectionChange("Look & Feel") }
-                                )
-                            },
-                            {
-                                SettingsCategoryRow(
-                                    title = stringResource(R.string.category_timeline_albums),
-                                    subtitle = stringResource(R.string.settings_category_timeline_albums_sub),
-                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_grid_view),
-                                    iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    iconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    onClick = { onActiveSectionChange("Timeline & Albums") }
-                                )
-                            },
-                            {
-                                SettingsCategoryRow(
-                                    title = stringResource(R.string.category_media_viewer),
-                                    subtitle = stringResource(R.string.settings_category_media_viewer_sub),
-                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_image),
-                                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    iconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    onClick = { onActiveSectionChange("Media Viewer") }
-                                )
-                            }
-                        )
-                    )
-
-                    SettingsGroupCard(
-                        title = null,
-                        items = listOf(
-                            {
-                                SettingsCategoryRow(
-                                    title = stringResource(R.string.category_nav_toolbars),
-                                    subtitle = stringResource(R.string.settings_category_nav_toolbars_sub),
-                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_tune),
-                                    iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                    iconColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    onClick = { onActiveSectionChange("Navigation & Toolbars") }
-                                )
-                            },
-                            {
-                                SettingsCategoryRow(
-                                    title = stringResource(R.string.smart_search),
-                                    subtitle = stringResource(R.string.settings_category_smart_search_sub),
-                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_auto_fix_high),
-                                    iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                    iconColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    onClick = { onActiveSectionChange("Smart Search & OCR") }
-                                )
-                            },
-                            {
-                                SettingsCategoryRow(
-                                    title = stringResource(R.string.category_security_privacy),
-                                    subtitle = stringResource(R.string.settings_category_privacy_sub),
-                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_shield),
-                                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    iconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    onClick = { onActiveSectionChange("Privacy & Security") }
-                                )
-                            },
-                            {
-                                SettingsCategoryRow(
-                                    title = stringResource(R.string.setting_excluded_folders_category),
-                                    subtitle = stringResource(R.string.setting_excluded_folders_category_sub),
-                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_folder_off),
-                                    iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    iconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    onClick = { onActiveSectionChange("Excluded Folders") }
-                                )
-                            }
-                        )
-                    )
-
-                    SettingsGroupCard(
-                        title = null,
-                        items = listOf(
-                            {
-                                SettingsCategoryRow(
-                                    title = stringResource(R.string.category_about),
-                                    subtitle = stringResource(R.string.settings_category_about_sub),
-                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_info),
-                                    iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                    iconColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    onClick = { onActiveSectionChange("About") }
-                                )
-                            }
-                        )
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 12.dp, bottom = 16.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "${stringResource(R.string.app_name)} · v${BuildConfig.VERSION_NAME}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(modifier = Modifier.navigationBarsPadding())
-                }
-                }
-
-                val detailPane: @Composable (Modifier, String) -> Unit = { paneModifier, activeDetail ->
-                // ── Sub-Screens (Connected Segmented Cards) ────────────────────
-                Column(
-                    modifier = paneModifier
-                        .verticalScroll(rememberScrollState())
-                        .padding(vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    when (activeDetail) {
-                        "Look & Feel" -> {
+                    "Look & Feel" -> {
                             // ── Card 1: Theme & Colors ──
                             SettingsGroupCard(
                                 title = stringResource(R.string.setting_theme_mode),
@@ -1431,7 +1592,7 @@ fun SettingsScreen(
                                                             modifier = Modifier
                                                                 .size(10.dp)
                                                                 .clip(CircleShape)
-                                                                .background(if (ColorUtils.calculateLuminance(effectiveColorInt) > 0.5) Color.Black else Color.White)
+                                                                .background(if (ColorUtils.calculateLuminance(effectiveColorInt) > 0.5) Color.Black else OneUiGray.G01)
                                                         )
                                                     }
                                                 }
@@ -1785,11 +1946,11 @@ fun SettingsScreen(
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Surface(
-                                                    shape = RoundedCornerShape(10.dp),
+                                                    shape = RoundedCornerShape(12.dp),
                                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                                     modifier = Modifier
                                                         .size(34.dp)
-                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .clip(RoundedCornerShape(12.dp))
                                                         .pressScale()
                                                         .clickable(enabled = currentRadiusDp > 0) {
                                                             haptic.tick()
@@ -1818,11 +1979,11 @@ fun SettingsScreen(
                                                     modifier = Modifier.weight(1f)
                                                 )
                                                 Surface(
-                                                    shape = RoundedCornerShape(10.dp),
+                                                    shape = RoundedCornerShape(12.dp),
                                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                                     modifier = Modifier
                                                         .size(34.dp)
-                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .clip(RoundedCornerShape(12.dp))
                                                         .pressScale()
                                                         .clickable(enabled = currentRadiusDp < 16) {
                                                             haptic.tick()
@@ -2067,7 +2228,7 @@ fun SettingsScreen(
                                                                     color = MaterialTheme.colorScheme.onSurface,
                                                                     modifier = Modifier.weight(1f)
                                                                 )
-                                                                Switch(
+                                                                OneUiSwitch(
                                                                     checked = included,
                                                                     onCheckedChange = { galleryViewModel.toggleMemoriesExcludedFolder(folderName) }
                                                                 )
@@ -2229,7 +2390,7 @@ fun SettingsScreen(
                                         var previewRoute by remember(showVideosInDock) { mutableStateOf("photos") }
                                         val isDockFullWidth = dockStyle == com.inferno.gallery.data.DockStyle.FULL_WIDTH
                                         Surface(
-                                            shape = RoundedCornerShape(18.dp),
+                                            shape = RoundedCornerShape(16.dp),
                                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -2568,7 +2729,7 @@ fun SettingsScreen(
                                             title = stringResource(R.string.customize_toolbars_title),
                                             subtitle = stringResource(R.string.customize_toolbars_subtitle),
                                             icon = ImageVector.vectorResource(R.drawable.ic_ms_tune),
-                                            onClick = { onActiveSectionChange("Customize Toolbars") }
+                                            onClick = { selectSection("Customize Toolbars") }
                                         )
                                     }
                                 )
@@ -2826,6 +2987,27 @@ fun SettingsScreen(
                         }
 
                         "Smart Search & OCR" -> {
+                            Box(modifier = Modifier.padding(horizontal = OneUiDimens.PageMargin)) {
+                                SystemIntelligenceFeaturedCard(
+                                    useSystemIntelligence = useSystemIntelligence,
+                                    siStatus = siStatus,
+                                    siSyncMessage = siSyncMessage,
+                                    localFallbackExpanded = false,
+                                    localModelsSummary = localModelsSummary,
+                                    onToggleUseSystemIntelligence = { viewModel.setUseSystemIntelligence(it) },
+                                    onGrantPermission = {
+                                        siPermissionLauncher.launch("com.nessuno6.systemintelligence.permission.ACCESS_INDEXED_FILES")
+                                    },
+                                    onOpenSiSettings = { viewModel.openSystemIntelligenceSettings() },
+                                    onRefreshStatus = { viewModel.refreshSystemIntelligenceStatus() },
+                                    onSyncPeople = { viewModel.syncPeopleWithSystemIntelligence() },
+                                    onClearSyncMessage = { viewModel.clearSiSyncMessage() },
+                                    onToggleLocalFallback = {},
+                                    onOpenLocalAiSettings = {},
+                                    showLocalFallbackSection = false
+                                )
+                            }
+
                             val numberFormat = remember { java.text.NumberFormat.getIntegerInstance() }
 
                             val eligibleOcrTotal = totalOcrImagesCount
@@ -2910,8 +3092,8 @@ fun SettingsScreen(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clickable { onActiveSectionChange("AI Indexing Folders") }
-                                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                                .recoilClickable(RecoilKind.List, RectangleShape) { selectSection("AI Indexing Folders") }
+                                                .padding(horizontal = 20.dp, vertical = 14.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Surface(
@@ -2932,24 +3114,17 @@ fun SettingsScreen(
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text = stringResource(R.string.setting_folders_to_index),
-                                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                                                    color = MaterialTheme.colorScheme.onSurface
+                                                    style = OneUi.type.listPrimary,
+                                                    color = OneUi.colors.onSurface
                                                 )
                                                 Text(
                                                     text = scopeSummarySubtitle,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    style = OneUi.type.listSecondary,
+                                                    color = OneUi.colors.onSurfaceVariant,
                                                     maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                             }
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Icon(
-                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_chevron_right),
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(18.dp)
-                                            )
                                         }
                                     },
                                     {
@@ -3375,7 +3550,7 @@ fun SettingsScreen(
                                             title = stringResource(R.string.setting_excluded_folders_category),
                                             subtitle = stringResource(R.string.setting_excluded_folders_category_sub),
                                             icon = ImageVector.vectorResource(R.drawable.ic_ms_folder_off),
-                                            onClick = { onActiveSectionChange("Excluded Folders") }
+                                            onClick = { selectSection("Excluded Folders") }
                                         )
                                     }
                                 )
@@ -3644,7 +3819,7 @@ fun SettingsScreen(
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
-                                                Switch(
+                                                OneUiSwitch(
                                                     checked = rule.includeSubfolders,
                                                     onCheckedChange = { galleryViewModel.toggleExcludedPathSubfolders(rule.path) }
                                                 )
@@ -3752,7 +3927,7 @@ fun SettingsScreen(
                                                         }
                                                     }
                                                 }
-                                                Switch(
+                                                OneUiSwitch(
                                                     checked = isRootExcluded || isLegacyRootExcluded,
                                                     onCheckedChange = { checked ->
                                                         if (checked) {
@@ -3794,7 +3969,7 @@ fun SettingsScreen(
                                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                                             )
                                                         }
-                                                        Switch(
+                                                        OneUiSwitch(
                                                             checked = lockedByParent || isChildPathExcluded || isLegacyChildExcluded,
                                                             enabled = !lockedByParent,
                                                             onCheckedChange = { checked ->
@@ -3839,7 +4014,7 @@ fun SettingsScreen(
                                             icon = ImageVector.vectorResource(R.drawable.ic_ms_folder),
                                             iconTint = MaterialTheme.colorScheme.primary,
                                             trailing = {
-                                                Switch(
+                                                OneUiSwitch(
                                                     checked = true,
                                                     onCheckedChange = { galleryViewModel.toggleExcludedFolder(folderName) }
                                                 )
@@ -3894,7 +4069,7 @@ fun SettingsScreen(
                                 updateState = updateState,
                                 onAutoCheckUpdatesChange = { viewModel.setAutoCheckUpdates(it) },
                                 onCheckForUpdates = { viewModel.checkForUpdates() },
-                                onOpenUpdateLog = { onActiveSectionChange("Update Log") },
+                                onOpenUpdateLog = { selectSection("Update Log") },
                                 onOpenLicenses = { showLicensesDialog = true },
                                 onOpenPrivacy = { showPrivacyDialog = true }
                             )
@@ -3913,20 +4088,637 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(32.dp))
                     Spacer(modifier = Modifier.navigationBarsPadding())
                 }
+            }
+
+            if (currentSection == null) {
+                val rootHazeState = remember { HazeState() }
+                val rootListState = rememberLazyListState()
+                if (isFloatingPanel) {
+                    // Floating Samsung Gallery Settings panel on tablet (380dp left card, crisp 20sp Bold header)
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Text(
+                                text = "Gallery settings",
+                                style = OneUi.type.toolbarTitle,
+                                color = oneUiColors.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 12.dp)
+                            )
+                            LazyColumn(
+                                state = rootListState,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .hazeSource(rootHazeState),
+                                contentPadding = PaddingValues(
+                                    start = OneUiDimens.PageMargin,
+                                    end = OneUiDimens.PageMargin,
+                                    top = 2.dp,
+                                    bottom = 24.dp
+                                )
+                            ) {
+                                item(key = "gallery-settings-floating-root") {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        renderGallerySettingsRoot()
+                                    }
+                                }
+                            }
+                        }
+                        OneUiBottomEdgeVeil(rootHazeState, Modifier.align(Alignment.BottomCenter), height = 36.dp)
+                    }
+                } else if (isShortWindow) {
+                    // Compact 64dp toolbar automatically collapsed on short windows (<480dp, 09 §7.2)
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            OneUiSettingsSubpageHeader(
+                                title = "Gallery settings",
+                                onBackClick = handleBack,
+                                applyStatusBarPadding = true
+                            )
+                            LazyColumn(
+                                state = rootListState,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .hazeSource(rootHazeState),
+                                contentPadding = PaddingValues(
+                                    start = OneUiDimens.PageMargin,
+                                    end = OneUiDimens.PageMargin,
+                                    top = 4.dp,
+                                    bottom = 32.dp
+                                )
+                            ) {
+                                item(key = "settings-root-compact") {
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        contentAlignment = Alignment.TopCenter
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .widthIn(max = 640.dp)
+                                                .fillMaxWidth()
+                                        ) {
+                                            renderGallerySettingsRoot()
+                                            Spacer(modifier = Modifier.navigationBarsPadding())
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        OneUiBottomEdgeVeil(rootHazeState, Modifier.align(Alignment.BottomCenter), height = 48.dp)
+                    }
+                } else {
+                    // Phone portrait Archetype A: OneUiHeroScaffold (~34.8% hero collapsing into top action pill)
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        OneUiHeroScaffold(
+                            title = "Gallery settings",
+                            subtitle = "Open Gallery · v${BuildConfig.VERSION_NAME}",
+                            actions = listOf(
+                                OneUiAction(
+                                    icon = OneUiIcons.painter(OneUiIcons.Refresh),
+                                    label = stringResource(R.string.about_check_updates),
+                                    onClick = {
+                                        haptic.tick()
+                                        viewModel.checkForUpdates()
+                                    }
+                                )
+                            ),
+                            upIcon = OneUiIcons.painter(OneUiIcons.GoToTop),
+                            hazeState = rootHazeState,
+                            listState = rootListState,
+                        ) {
+                            item(key = "settings-root-hero-content") {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentAlignment = Alignment.TopCenter
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .widthIn(max = 640.dp)
+                                            .fillMaxWidth()
+                                    ) {
+                                        renderGallerySettingsRoot()
+                                    }
+                                }
+                            }
+                        }
+                        // Floating glass '<' back pill (One UI 9 two-island top chrome)
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .statusBarsPadding()
+                                .padding(top = OneUiDimens.TopPillTopOffset, start = OneUiDimens.TopPillEndMargin)
+                                .size(OneUiDimens.TopPillHeight)
+                                .oneUiGlass(rootHazeState, CircleShape)
+                                .recoilClickable(RecoilKind.Button, CircleShape, onClick = handleBack),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = OneUiIcons.painter(OneUiIcons.Back),
+                                contentDescription = stringResource(R.string.action_back),
+                                tint = oneUiColors.onSurface,
+                                modifier = Modifier.size(OneUiDimens.IconSize)
+                            )
+                        }
+                    }
+                }
+            } else {
+                val subpageHazeState = remember { HazeState() }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        OneUiSettingsSubpageHeader(
+                            title = settingsHeaderTitle,
+                            onBackClick = handleBack,
+                            applyStatusBarPadding = !isFloatingPanel,
+                            trailing = { subpageTrailingHeaderAction(currentSection) }
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            detailPane(
+                                Modifier
+                                    .widthIn(max = 640.dp)
+                                    .fillMaxWidth()
+                                    .fillMaxHeight()
+                                    .hazeSource(subpageHazeState),
+                                currentSection
+                            )
+                        }
+                    }
+                    if (!isFloatingPanel) {
+                        OneUiTopEdgeVeil(subpageHazeState, Modifier.align(Alignment.TopCenter))
+                    }
+                    OneUiBottomEdgeVeil(
+                        subpageHazeState,
+                        Modifier.align(Alignment.BottomCenter),
+                        height = if (isFloatingPanel) 36.dp else 48.dp
+                    )
+                }
+            }
+    }
+}
+
+@Composable
+private fun GallerySettingsToggleRow(
+    title: String,
+    checked: Boolean,
+    showDivider: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    summary: String? = null,
+    enabled: Boolean = true
+) {
+    val c = OneUi.colors
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = if (summary != null) 62.dp else 54.dp)
+                .recoilClickable(RecoilKind.List, RectangleShape, enabled = enabled) {
+                    onCheckedChange(!checked)
+                }
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = OneUi.type.listPrimary.copy(fontSize = 16.sp),
+                    color = if (enabled) c.onSurface else c.onSurface.copy(alpha = 0.4f)
+                )
+                if (summary != null) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = summary,
+                        style = OneUi.type.listSecondary,
+                        color = c.onSurfaceVariant
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            OneUiSwitch(
+                checked = checked,
+                onCheckedChange = null,
+                enabled = enabled
+            )
+        }
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                thickness = 0.5.dp,
+                color = c.divider
+            )
+        }
+    }
+}
+
+@Composable
+private fun GallerySettingsNavRow(
+    title: String,
+    showDivider: Boolean,
+    onClick: () -> Unit,
+    value: String? = null,
+    summary: String? = null
+) {
+    val c = OneUi.colors
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = if (value != null || summary != null) 62.dp else 54.dp)
+                .recoilClickable(RecoilKind.List, RectangleShape, onClick = onClick)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = title,
+                style = OneUi.type.listPrimary.copy(fontSize = 16.sp),
+                color = c.onSurface
+            )
+            if (value != null) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = value,
+                    style = OneUi.type.listSecondary,
+                    color = c.accent
+                )
+            }
+            if (summary != null) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = summary,
+                    style = OneUi.type.listSecondary,
+                    color = c.onSurfaceVariant
+                )
+            }
+        }
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                thickness = 0.5.dp,
+                color = c.divider
+            )
+        }
+    }
+}
+
+@Composable
+private fun GallerySettingsCaption(text: String) {
+    Text(
+        text = text,
+        style = OneUi.type.caption.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
+        color = OneUi.colors.onSurfaceVariant,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 2.dp)
+    )
+}
+
+@Composable
+private fun OneUiSettingsSubpageHeader(
+    title: String,
+    onBackClick: () -> Unit,
+    applyStatusBarPadding: Boolean = true,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    val c = OneUi.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (applyStatusBarPadding) Modifier.statusBarsPadding() else Modifier.padding(top = 6.dp))
+            .height(if (applyStatusBarPadding) OneUiDimens.ToolbarHeight else 56.dp)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(OneUiDimens.ActionSlot)
+                .recoilClickable(RecoilKind.Button, CircleShape, onClick = onBackClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = OneUiIcons.painter(OneUiIcons.Back),
+                contentDescription = stringResource(R.string.action_back),
+                tint = c.onSurface,
+                modifier = Modifier.size(OneUiDimens.IconSize)
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = title,
+            style = OneUi.type.subpageTitle,
+            color = c.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (trailing != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            trailing()
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SystemIntelligenceFeaturedCard(
+    useSystemIntelligence: Boolean,
+    siStatus: SiStatus,
+    siSyncMessage: String?,
+    localFallbackExpanded: Boolean,
+    localModelsSummary: String,
+    onToggleUseSystemIntelligence: (Boolean) -> Unit,
+    onGrantPermission: () -> Unit,
+    onOpenSiSettings: () -> Unit,
+    onRefreshStatus: () -> Unit,
+    onSyncPeople: () -> Unit,
+    onClearSyncMessage: () -> Unit,
+    onToggleLocalFallback: () -> Unit,
+    onOpenLocalAiSettings: () -> Unit,
+    showLocalFallbackSection: Boolean = true,
+) {
+    val c = OneUi.colors
+    val numberFormat = remember { java.text.NumberFormat.getIntegerInstance() }
+    val statusColor = when (siStatus.state) {
+        SiConnectionState.CONNECTED -> c.positive
+        SiConnectionState.PERMISSION_REQUIRED, SiConnectionState.APPROVAL_REQUIRED -> c.warning
+        SiConnectionState.NOT_INSTALLED -> c.onSurfaceTertiary
+    }
+    val statusBadgeText = when (siStatus.state) {
+        SiConnectionState.CONNECTED -> "Connected"
+        SiConnectionState.PERMISSION_REQUIRED -> "Permission needed"
+        SiConnectionState.APPROVAL_REQUIRED -> "Approval needed"
+        SiConnectionState.NOT_INSTALLED -> "Not installed"
+    }
+
+    OneUiCardGroup {
+        // ── Header & Connection Status ───────────────────────────────────────
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .background(
+                            if (siStatus.isConnected) c.accent else c.onSurfaceVariant,
+                            CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = OneUiIcons.painter(OneUiIcons.SparkleAi),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = "System Intelligence",
+                    style = OneUi.type.sectionHeader.copy(fontSize = 17.sp),
+                    color = c.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(statusColor.copy(alpha = 0.14f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(statusColor)
+                    )
+                    Text(
+                        text = statusBadgeText,
+                        style = OneUi.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = statusColor
+                    )
+                }
+            }
+
+            when (siStatus.state) {
+                SiConnectionState.CONNECTED -> {
+                    Text(
+                        text = "${numberFormat.format(siStatus.totalItems)} indexed items · ${numberFormat.format(siStatus.embeddedItems)} NPU embeddings",
+                        style = OneUi.type.listSecondary.copy(
+                            fontWeight = FontWeight.Medium,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = c.positive
+                    )
+                    val activeLlmLabel = when {
+                        siStatus.localLlmReady -> siStatus.localLlmName.ifBlank { "Gemini Nano (AICore)" }
+                        siStatus.hasCloudKeys && siStatus.allowPhotosInCloud -> "Cloud Gemini (Opt-in)"
+                        else -> null
+                    }
+                    if (activeLlmLabel != null || siStatus.peerOffloadReady) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (activeLlmLabel != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(c.accent.copy(alpha = 0.12f))
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = activeLlmLabel,
+                                        style = OneUi.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                                        color = c.accent
+                                    )
+                                }
+                            }
+                            if (siStatus.peerOffloadReady) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(c.surfaceContainer)
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "Peer offload · ${siStatus.peerName.ifBlank { "Ready" }}",
+                                        style = OneUi.type.caption.copy(fontWeight = FontWeight.Medium),
+                                        color = c.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
-                if (showTwoPane) {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.spacedBy(20.dp)
+                SiConnectionState.PERMISSION_REQUIRED -> {
+                    Text(
+                        text = "Grant permission so Open Gallery can read System Intelligence's on-device semantic index, OCR, and People graph.",
+                        style = OneUi.type.listSecondary,
+                        color = c.onSurfaceVariant
+                    )
+                    OneUiAccentButton(
+                        text = "Grant Access Indexed Files",
+                        onClick = onGrantPermission
+                    )
+                }
+
+                SiConnectionState.APPROVAL_REQUIRED -> {
+                    Text(
+                        text = "Approve Open Gallery inside System Intelligence Privacy settings to enable zero-trust media queries.",
+                        style = OneUi.type.listSecondary,
+                        color = c.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        categoriesPane(Modifier.width(300.dp).fillMaxHeight())
-                        detailPane(Modifier.weight(1f).fillMaxHeight(), detailSection ?: "General")
+                        OneUiAccentButton(
+                            text = "Approve Open Gallery in System Intelligence",
+                            onClick = onOpenSiSettings
+                        )
+                        OneUiCapsuleButton(
+                            text = "Refresh",
+                            onClick = onRefreshStatus
+                        )
                     }
-                } else if (section == null) {
-                    categoriesPane(Modifier.fillMaxSize())
-                } else {
-                    detailPane(Modifier.fillMaxSize(), section)
+                }
+
+                SiConnectionState.NOT_INSTALLED -> {
+                    Text(
+                        text = "System Intelligence is not installed on this device. Standalone local on-device AI fallback is active.",
+                        style = OneUi.type.listSecondary,
+                        color = c.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 20.dp),
+            thickness = 0.5.dp,
+            color = c.divider
+        )
+
+        // ── Master Switch: Use System Intelligence for Gallery AI ────────────
+        OneUiListRow(
+            title = "Use System Intelligence for Gallery AI",
+            summary = "Shares on-device semantic search, OCR, photo Q&A, and People graph instead of separate local model scans.",
+            showDivider = true,
+            trailing = {
+                OneUiSwitch(
+                    checked = useSystemIntelligence,
+                    onCheckedChange = null
+                )
+            },
+            onClick = { onToggleUseSystemIntelligence(!useSystemIntelligence) }
+        )
+
+        // ── Open System Intelligence Action ──────────────────────────────────
+        OneUiListRow(
+            title = "Open System Intelligence",
+            summary = if (siStatus.state == SiConnectionState.NOT_INSTALLED) {
+                "Install System Intelligence to manage shared NPU indexing"
+            } else {
+                "Manage indexing, Privacy allowlist, and peer offload"
+            },
+            value = if (siStatus.isConnected) "Connected" else null,
+            showDivider = true,
+            onClick = onOpenSiSettings
+        )
+
+        // ── Sync People Graph Action + Feedback ──────────────────────────────
+        Column(modifier = Modifier.fillMaxWidth()) {
+            OneUiListRow(
+                title = "Sync People Graph",
+                summary = "Push local named people and refresh shared face clusters",
+                showDivider = showLocalFallbackSection && siSyncMessage == null,
+                onClick = onSyncPeople
+            )
+            if (siSyncMessage != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 12.dp, bottom = 10.dp)
+                        .clip(OneUiShapes.TileSmall)
+                        .background(c.surfaceContainer)
+                        .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = siSyncMessage,
+                        style = OneUi.type.listSecondary,
+                        color = c.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OneUiTextButton(
+                        text = stringResource(R.string.action_close),
+                        onClick = onClearSyncMessage
+                    )
+                }
+                if (showLocalFallbackSection) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        thickness = 0.5.dp,
+                        color = c.divider
+                    )
+                }
+            }
+        }
+
+        // ── Expandable Secondary Local Standalone AI Fallback Subsection ─────
+        if (showLocalFallbackSection) {
+            OneUiListRow(
+                title = "Local standalone AI fallback",
+                summary = if (localFallbackExpanded) localModelsSummary else "Manage ONNX Visual Search, Faces, OCR & Subject Cutout",
+                value = if (useSystemIntelligence && siStatus.isConnected) "Standby" else "Active",
+                showDivider = false,
+                trailing = {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(
+                            if (localFallbackExpanded) R.drawable.ic_ms_keyboard_arrow_up
+                            else R.drawable.ic_ms_keyboard_arrow_down
+                        ),
+                        contentDescription = null,
+                        tint = c.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                onClick = onToggleLocalFallback
+            )
+
+            AnimatedVisibility(visible = localFallbackExpanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = if (useSystemIntelligence && siStatus.isConnected) {
+                            "System Intelligence handles semantic search, OCR, and People automatically. You can still configure standalone ONNX & Subject Cutout models below."
+                        } else {
+                            "Standalone on-device models (MobileCLIP2, YuNet + MobileFaceNet, PaddleOCR, RMBG-1.4) are available for local indexing."
+                        },
+                        style = OneUi.type.listSecondary,
+                        color = c.onSurfaceVariant
+                    )
+                    OneUiCapsuleButton(
+                        text = "Open Local AI & Indexing Settings",
+                        onClick = onOpenLocalAiSettings
+                    )
                 }
             }
         }
@@ -4161,18 +4953,9 @@ private fun AiEngineSettingsCard(
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
-                Switch(
+                OneUiSwitch(
                     checked = enabled,
-                    onCheckedChange = null,
-                    thumbContent = {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(
-                                if (enabled) R.drawable.ic_ms_check else R.drawable.ic_ms_close
-                            ),
-                            contentDescription = null,
-                            modifier = Modifier.size(SwitchDefaults.IconSize)
-                        )
-                    }
+                    onCheckedChange = null
                 )
             }
         }
@@ -4429,7 +5212,7 @@ private fun AiSpecsCardContent(
                     links.forEach { link ->
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .clickable { uriHandler.openUri(link.url) }
                                 .padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -4773,7 +5556,7 @@ private fun VisualSearchDualEngineCard(
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        Switch(
+                        OneUiSwitch(
                             checked = masterEnabled,
                             onCheckedChange = { onToggleMaster() }
                         )
@@ -4850,7 +5633,7 @@ private fun VisualSearchDualEngineCard(
                     when {
                         selectedDownloading -> {
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -4904,7 +5687,7 @@ private fun VisualSearchDualEngineCard(
 
                         !selectedDownloaded -> {
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -4938,7 +5721,7 @@ private fun VisualSearchDualEngineCard(
 
                         !masterEnabled -> {
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -4970,7 +5753,7 @@ private fun VisualSearchDualEngineCard(
                                 ((selectedIndexed.toFloat() / selectedTotal.toFloat()) * 100f).toInt().coerceIn(0, 100)
                             } else 0
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -5423,8 +6206,8 @@ private fun ModelLinkChip(
 }
 
 /**
- * Container for a group of settings items rendered in the connected segmented card style:
- * 2dp gap between items, with outer corners rounded to 16dp and intermediate corners rounded to 4dp.
+ * Container for a group of settings items rendered as a One UI 9 26dp flat card
+ * (#FCFCFF light / #17171A dark, 10dp side margin, zero shadow/border, inset hairline dividers).
  */
 @Composable
 fun SettingsGroupCard(
@@ -5432,32 +6215,26 @@ fun SettingsGroupCard(
     modifier: Modifier = Modifier,
     items: List<@Composable () -> Unit>
 ) {
+    val c = OneUi.colors
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(top = 10.dp, bottom = 2.dp)
+            .padding(horizontal = OneUiDimens.PageMargin)
+            .padding(top = 6.dp, bottom = 4.dp)
     ) {
         if (title != null) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 6.dp, bottom = 8.dp)
-            )
+            OneUiSectionLabel(text = title)
         }
 
-        PhotonConnectedCardGroup(
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        OneUiCardGroup {
             items.forEachIndexed { index, itemContent ->
-                PhotonConnectedCardWrapper(
-                    index = index,
-                    count = items.size,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                ) {
-                    itemContent()
+                itemContent()
+                if (index < items.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        thickness = 0.5.dp,
+                        color = c.divider
+                    )
                 }
             }
         }
@@ -5465,79 +6242,96 @@ fun SettingsGroupCard(
 }
 
 /**
- * Connected segmented settings category row for root screen.
+ * One UI 9 top-level settings category row with 28dp coloured circle icon (or native OneUiIcons.Category* disc),
+ * zero trailing chevron, RecoilKind.List press feedback, and optional tablet two-pane selection highlight.
  */
 @Composable
 private fun SettingsCategoryRow(
     title: String,
     subtitle: String,
-    icon: ImageVector,
-    iconContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
-    iconColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    categoryDiscRes: Int? = null,
+    icon: ImageVector? = null,
+    iconCircleColor: Color = OneUi.colors.accent,
+    isSelected: Boolean = false,
+    showDivider: Boolean = false,
     onClick: () -> Unit
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
+    val c = OneUi.colors
     val haptic = LocalHapticFeedback.current
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(
-                interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(),
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onClick()
-                }
-            )
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = iconContainerColor,
-            modifier = Modifier.size(42.dp)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = if (isSelected) 6.dp else 0.dp, vertical = if (isSelected) 2.dp else 0.dp)
+                .clip(if (isSelected) OneUiShapes.TileSmall else RectangleShape)
+                .background(if (isSelected) c.selectedCapsule else Color.Transparent)
+                .recoilClickable(
+                    kind = RecoilKind.List,
+                    shape = if (isSelected) OneUiShapes.TileSmall else RectangleShape,
+                    onClick = {
+                        haptic.tick()
+                        onClick()
+                    }
+                )
+                .padding(horizontal = if (isSelected) 14.dp else 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Icon(
-                    imageVector = icon,
+            if (categoryDiscRes != null) {
+                Image(
+                    painter = OneUiIcons.painter(categoryDiscRes),
                     contentDescription = null,
-                    tint = iconColor,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(28.dp)
+                )
+            } else if (icon != null) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .background(iconCircleColor, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(16.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = OneUi.type.listPrimary.copy(
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                    ),
+                    color = c.onSurface
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = OneUi.type.listSecondary,
+                    color = c.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
-
-        Spacer(modifier = Modifier.width(16.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 64.dp, end = 20.dp),
+                thickness = 0.5.dp,
+                color = c.divider
             )
         }
-
-        Spacer(modifier = Modifier.width(8.dp))
-
-        Icon(
-            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_chevron_right),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-            modifier = Modifier.size(20.dp)
-        )
     }
 }
 
 /**
- * Standard segmented settings row: leading icon, title + optional supporting text, and an optional trailing control.
+ * One UI 9 settings row: leading icon, title + optional supporting text, RecoilKind.List feedback,
+ * and optional trailing control (no trailing chevron).
  */
 @Composable
 fun SettingsRow(
@@ -5545,9 +6339,9 @@ fun SettingsRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     icon: ImageVector? = null,
-    iconTint: Color = MaterialTheme.colorScheme.primary,
-    titleColor: Color = MaterialTheme.colorScheme.onSurface,
-    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    iconTint: Color = OneUi.colors.onSurfaceVariant,
+    titleColor: Color = OneUi.colors.onSurface,
+    subtitleColor: Color = OneUi.colors.onSurfaceVariant,
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null
@@ -5555,12 +6349,15 @@ fun SettingsRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = if (subtitle != null) OneUiDimens.ListRowDouble else OneUiDimens.ListRowSingle)
             .then(
-                if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick)
-                else Modifier
+                if (onClick != null) {
+                    Modifier.recoilClickable(RecoilKind.List, RectangleShape, enabled = enabled, onClick = onClick)
+                } else {
+                    Modifier
+                }
             )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
@@ -5575,14 +6372,14 @@ fun SettingsRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style = OneUi.type.listPrimary,
                 color = titleColor
             )
             if (subtitle != null) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = OneUi.type.listSecondary,
                     color = subtitleColor
                 )
             }
@@ -5603,26 +6400,20 @@ fun SwitchSettingItem(
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true
 ) {
+    val c = OneUi.colors
     SettingsRow(
         title = title,
         subtitle = subtitle,
         icon = icon,
-        iconTint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-        titleColor = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+        iconTint = if (enabled) c.onSurfaceVariant else c.onSurface.copy(alpha = 0.38f),
+        titleColor = if (enabled) c.onSurface else c.onSurface.copy(alpha = 0.38f),
         enabled = enabled,
         onClick = { onCheckedChange(!checked) },
         trailing = {
-            Switch(
+            OneUiSwitch(
                 checked = checked,
                 onCheckedChange = null,
-                enabled = enabled,
-                thumbContent = {
-                    Icon(
-                        imageVector = if (checked) ImageVector.vectorResource(R.drawable.ic_ms_check) else ImageVector.vectorResource(R.drawable.ic_ms_close),
-                        contentDescription = null,
-                        modifier = Modifier.size(SwitchDefaults.IconSize)
-                    )
-                }
+                enabled = enabled
             )
         }
     )
@@ -5857,21 +6648,17 @@ fun ClickableSettingItem(
     subtitle: String? = null,
     icon: ImageVector? = null,
     enabled: Boolean = true,
-    trailing: (@Composable () -> Unit)? = {
-        Icon(
-            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_chevron_right),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-            modifier = Modifier.size(20.dp)
-        )
-    },
+    trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
+    val c = OneUi.colors
     SettingsRow(
         title = title,
         subtitle = subtitle,
         icon = icon,
-        iconTint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+        iconTint = if (enabled) c.onSurfaceVariant else c.onSurface.copy(alpha = 0.38f),
+        titleColor = if (enabled) c.onSurface else c.onSurface.copy(alpha = 0.38f),
+        subtitleColor = if (enabled) c.accent else c.onSurfaceVariant.copy(alpha = 0.38f),
         enabled = enabled,
         onClick = onClick,
         trailing = trailing
@@ -5880,7 +6667,11 @@ fun ClickableSettingItem(
 
 @Composable
 fun OpenSourceLicensesDialog(onDismiss: () -> Unit) {
+    val c = OneUi.colors
     val licenses = listOf(
+        "Photon Gallery (Upstream)" to "Open-source base project • Bn5prS (github.com/Bn5prS/Photon_Gallery)",
+        "One UI Icons" to "MIT License • thatjoshguy67 (github.com/thatjoshguy67/oneui-icons)",
+        "Haze Blur" to "Apache License 2.0 • Chris Banes",
         "AndroidX & Jetpack Compose" to "Apache License 2.0 • Google LLC",
         "Coil 3 Image Loading" to "Apache License 2.0 • Coil Contributors",
         "Room Database" to "Apache License 2.0 • Google LLC",
@@ -5898,30 +6689,36 @@ fun OpenSourceLicensesDialog(onDismiss: () -> Unit) {
         "Kotlin Coroutines & Flow" to "Apache License 2.0 • JetBrains"
     )
 
-    AlertDialog(
+    OneUiDialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(stringResource(R.string.open_source_licenses), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        },
-        text = {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.heightIn(max = 380.dp)
-            ) {
-                items(licenses) { (name, license) ->
-                    Column {
-                        Text(text = name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                        Text(text = license, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+        title = stringResource(R.string.open_source_licenses),
+        buttons = {
+            OneUiTextButton(
+                text = stringResource(R.string.action_close),
+                onClick = onDismiss
+            )
+        }
+    ) {
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.heightIn(max = 380.dp)
+        ) {
+            items(licenses) { (name, license) ->
+                Column {
+                    Text(
+                        text = name,
+                        style = OneUi.type.body.copy(fontWeight = FontWeight.SemiBold),
+                        color = c.onSurface
+                    )
+                    Text(
+                        text = license,
+                        style = OneUi.type.listSecondary,
+                        color = c.onSurfaceVariant
+                    )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_close))
-            }
         }
-    )
+    }
 }
 
 // ── Timeline Layout Live Demo Preview Card ─────────────────────────────────────
@@ -5953,7 +6750,7 @@ fun TimelineLayoutPreviewCard(
     )
 
     Surface(
-        shape = RoundedCornerShape(17.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
         modifier = modifier.fillMaxWidth()
@@ -6150,7 +6947,7 @@ private fun PreviewSceneArtworkTile(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(cornerRadius.coerceAtLeast(0.dp))
-    val warmAccent = androidx.compose.ui.graphics.lerp(colorScheme.tertiary, Color(0xFFE4C58F), 0.55f)
+    val warmAccent = androidx.compose.ui.graphics.lerp(colorScheme.tertiary, Color(0xFFE4C58F), 0.55f) // ONEUI-OK: artwork preview warm tone
 
     Box(
         modifier = modifier.clip(shape)

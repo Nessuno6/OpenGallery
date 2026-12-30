@@ -1,18 +1,16 @@
 package com.inferno.gallery.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,42 +18,41 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-
 import com.inferno.gallery.ui.editor.PhotonEditorScreen
-import com.inferno.gallery.ui.theme.MotionTokens
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiDuration
+import com.inferno.gallery.ui.oneui.OneUiEasing
+import com.inferno.gallery.ui.oneui.OneUiNavTransitions
 import com.inferno.gallery.ui.utils.decodeNavUriList
 import com.inferno.gallery.ui.utils.encodeNavUriList
 import com.inferno.gallery.ui.utils.popBackStackSafely
 
 /**
- * Top-level navigation graph for Photon Gallery.
+ * Top-level navigation graph for Open Gallery.
  *
- * CRITICAL M3 EXPRESSIVE RULE: The entire [NavHost] is wrapped inside a
- * [SharedTransitionLayout] so that shared element transitions (shape-morphing)
- * work seamlessly between the gallery grid and the detail screen.
- *
- * Both [SharedTransitionScope] and [AnimatedVisibilityScope] are forwarded
- * into each screen composable, enabling [Modifier.sharedElement()] to
- * coordinate the cross-destination animation.
+ * Uses One UI 9 [OneUiNavTransitions] (450ms Push `(0.22,0.5,0,1)` with old page −33% + 150ms fade;
+ * 400ms Pop `(0.22,0.25,0,1)`) inside a [SharedTransitionLayout] so seamless photo detail
+ * shared-element overlays continue to work cleanly.
  */
 private data class DetailOverlayArgs(
     val mediaId: String,
     val bucketName: String?,
-    val highlightText: String?
+    val highlightText: String?,
 )
 
 @OptIn(ExperimentalSharedTransitionApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -63,14 +60,13 @@ private data class DetailOverlayArgs(
 fun NavigationGraph(
     isLoading: Boolean,
     settingsViewModel: SettingsViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val navController = rememberNavController()
-    
     val startDest = "gallery"
 
     if (isLoading) {
-        Box(modifier = modifier.fillMaxSize().background(Color.Black))
+        Box(modifier = modifier.fillMaxSize().background(OneUi.colors.background))
         return
     }
 
@@ -89,16 +85,17 @@ fun NavigationGraph(
             )
         }
     }
+
     val context = androidx.compose.ui.platform.LocalContext.current
     val mainActivity = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
         .filterIsInstance<com.inferno.gallery.MainActivity>()
         .firstOrNull()
-    val viewIntentUri by mainActivity?.viewIntentUri?.collectAsState() ?: androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(null) }
-    val isEditIntent by mainActivity?.isEditIntent?.collectAsState() ?: androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val viewIntentUri by mainActivity?.viewIntentUri?.collectAsState() ?: remember { mutableStateOf(null) }
+    val isEditIntent by mainActivity?.isEditIntent?.collectAsState() ?: remember { mutableStateOf(false) }
 
     SharedTransitionLayout(modifier = modifier) {
-        var detailOverlay by androidx.compose.runtime.remember {
-            androidx.compose.runtime.mutableStateOf<DetailOverlayArgs?>(null)
+        var detailOverlay by remember {
+            mutableStateOf<DetailOverlayArgs?>(null)
         }
 
         LaunchedEffect(viewIntentUri, isLoading) {
@@ -118,122 +115,33 @@ fun NavigationGraph(
                 mainActivity?.consumeEditIntent()
             }
         }
+
         NavHost(
             navController = navController,
             startDestination = startDest,
-            // ── Forward navigation: slide in from right ──
-            enterTransition = {
-                if (MotionTokens.isStandardMotion) {
-                    slideInHorizontally(
-                        animationSpec = tween(MotionTokens.Durations.Long, easing = MotionTokens.StandardEasing),
-                        initialOffsetX = { it }
-                    ) + fadeIn(
-                        animationSpec = tween(MotionTokens.Durations.Short, easing = MotionTokens.StandardEasing)
-                    )
-                } else {
-                    slideInHorizontally(
-                        animationSpec = tween(MotionTokens.Durations.Long, easing = MotionTokens.EmphasizedEasing),
-                        initialOffsetX = { (it * 0.25f).toInt() }
-                    ) + fadeIn(
-                        animationSpec = tween(MotionTokens.Durations.Medium, MotionTokens.Durations.Short, easing = MotionTokens.EmphasizedDecelerateEasing)
-                    ) + scaleIn(
-                        animationSpec = tween(MotionTokens.Durations.Long, easing = MotionTokens.EmphasizedAccelerateEasing),
-                        initialScale = 0.94f
-                    )
-                }
-            },
-            exitTransition = {
-                if (MotionTokens.isStandardMotion) {
-                    slideOutHorizontally(
-                        animationSpec = tween(MotionTokens.Durations.Long, easing = MotionTokens.StandardEasing),
-                        targetOffsetX = { -(it * 0.33f).toInt() }
-                    ) + fadeOut(
-                        animationSpec = tween(MotionTokens.Durations.Short, easing = MotionTokens.StandardEasing)
-                    )
-                } else {
-                    slideOutHorizontally(
-                        animationSpec = tween(MotionTokens.Durations.Long, easing = MotionTokens.EmphasizedEasing),
-                        targetOffsetX = { -(it * 0.12f).toInt() }
-                    ) + fadeOut(
-                        animationSpec = tween(MotionTokens.Durations.Short, easing = MotionTokens.EmphasizedDecelerateEasing)
-                    ) + scaleOut(
-                        animationSpec = tween(MotionTokens.Durations.Long, easing = MotionTokens.EmphasizedAccelerateEasing),
-                        targetScale = 0.94f
-                    )
-                }
-            },
-            // ── Back navigation: slide in from left ──
-            popEnterTransition = {
-                if (MotionTokens.isStandardMotion) {
-                    slideInHorizontally(
-                        animationSpec = tween(MotionTokens.Durations.Long, easing = MotionTokens.StandardEasing),
-                        initialOffsetX = { -(it * 0.33f).toInt() }
-                    ) + fadeIn(
-                        animationSpec = tween(MotionTokens.Durations.Short, easing = MotionTokens.StandardEasing)
-                    )
-                } else {
-                    slideInHorizontally(
-                        animationSpec = tween(MotionTokens.Durations.Long, easing = MotionTokens.EmphasizedEasing),
-                        initialOffsetX = { -(it * 0.12f).toInt() }
-                    ) + fadeIn(
-                        animationSpec = tween(MotionTokens.Durations.Medium, MotionTokens.Durations.Short, easing = MotionTokens.EmphasizedDecelerateEasing)
-                    )
-                }
-            },
-            popExitTransition = {
-                if (MotionTokens.isStandardMotion) {
-                    slideOutHorizontally(
-                        animationSpec = tween(MotionTokens.Durations.Long, easing = MotionTokens.StandardEasing),
-                        targetOffsetX = { (it * 0.35f).toInt() }
-                    ) + scaleOut(
-                        animationSpec = tween(MotionTokens.Durations.Long, easing = MotionTokens.StandardEasing),
-                        targetScale = 0.90f
-                    ) + fadeOut(
-                        animationSpec = tween(MotionTokens.Durations.Short, easing = MotionTokens.StandardEasing)
-                    )
-                } else {
-                    slideOutHorizontally(
-                        animationSpec = tween(MotionTokens.Durations.Long, easing = MotionTokens.EmphasizedEasing),
-                        targetOffsetX = { (it * 0.25f).toInt() }
-                    ) + fadeOut(
-                        animationSpec = tween(MotionTokens.Durations.Short, easing = MotionTokens.EmphasizedDecelerateEasing)
-                    ) + scaleOut(
-                        animationSpec = tween(MotionTokens.Durations.Long, easing = MotionTokens.EmphasizedAccelerateEasing),
-                        targetScale = 0.90f
-                    )
-                }
-            }
+            enterTransition = OneUiNavTransitions.enter,
+            exitTransition = OneUiNavTransitions.exit,
+            popEnterTransition = OneUiNavTransitions.popEnter,
+            popExitTransition = OneUiNavTransitions.popExit,
         ) {
-
             composable(
                 route = "gallery",
-                enterTransition = { fadeIn(animationSpec = MotionTokens.snappySpring()) },
+                enterTransition = { fadeIn(tween(OneUiDuration.Short, easing = LinearEasing)) },
                 exitTransition = {
                     if (com.inferno.gallery.ui.components.MediaTransitionRegistry.activeLaunchBounds != null) {
                         ExitTransition.None
                     } else {
-                        scaleOut(
-                            targetScale = 0.93f,
-                            animationSpec = MotionTokens.snappySpring()
-                        ) + fadeOut(animationSpec = MotionTokens.snappySpring())
+                        OneUiNavTransitions.exit(this)
                     }
                 },
                 popEnterTransition = {
                     if (com.inferno.gallery.ui.components.MediaTransitionRegistry.activeLaunchBounds != null) {
                         EnterTransition.None
                     } else {
-                        scaleIn(
-                            initialScale = 0.93f,
-                            animationSpec = MotionTokens.snappySpring()
-                        ) + fadeIn(animationSpec = MotionTokens.snappySpring())
+                        OneUiNavTransitions.popEnter(this)
                     }
                 },
-                popExitTransition = {
-                    scaleOut(
-                        targetScale = 0.93f,
-                        animationSpec = MotionTokens.snappySpring()
-                    ) + fadeOut(animationSpec = MotionTokens.snappySpring())
-                }
+                popExitTransition = OneUiNavTransitions.popExit,
             ) {
                 MainAppLayout(
                     sharedTransitionScope = this@SharedTransitionLayout,
@@ -243,7 +151,7 @@ fun NavigationGraph(
                         detailOverlay = DetailOverlayArgs(
                             mediaId = mediaId,
                             bucketName = bucket,
-                            highlightText = highlight
+                            highlightText = highlight,
                         )
                     },
                     onCreateCollage = { uriStrings ->
@@ -260,7 +168,7 @@ fun NavigationGraph(
                     },
                     onNavigateToVault = { navController.navigate("vault") },
                     onNavigateToCustomizeToolbars = { navController.navigate("customize_toolbars?target=selection") },
-                    viewModel = galleryViewModel
+                    viewModel = galleryViewModel,
                 )
             }
 
@@ -269,58 +177,38 @@ fun NavigationGraph(
                 arguments = listOf(
                     navArgument("mediaId") { type = NavType.StringType },
                     navArgument("bucketName") { type = NavType.StringType; nullable = true; defaultValue = null },
-                    navArgument("highlightText") { type = NavType.StringType; nullable = true; defaultValue = null }
+                    navArgument("highlightText") { type = NavType.StringType; nullable = true; defaultValue = null },
                 ),
                 enterTransition = {
                     if (com.inferno.gallery.ui.components.MediaTransitionRegistry.activeLaunchBounds != null) {
                         EnterTransition.None
                     } else {
-                        fadeIn(
-                            animationSpec = tween(
-                                durationMillis = MotionTokens.Durations.Short,
-                                easing = MotionTokens.EmphasizedDecelerateEasing
-                            )
-                        )
+                        fadeIn(tween(OneUiDuration.Short, easing = OneUiEasing.Default))
                     }
                 },
-                exitTransition = {
-                    slideOutHorizontally(
-                        animationSpec = MotionTokens.snappySpring(),
-                        targetOffsetX = { -(it * 0.15f).toInt() }
-                    ) + fadeOut(animationSpec = MotionTokens.snappySpring())
-                },
-                popEnterTransition = {
-                    slideInHorizontally(
-                        animationSpec = MotionTokens.snappySpring(),
-                        initialOffsetX = { -(it * 0.15f).toInt() }
-                    ) + fadeIn(animationSpec = MotionTokens.snappySpring())
-                },
+                exitTransition = OneUiNavTransitions.exit,
+                popEnterTransition = OneUiNavTransitions.popEnter,
                 popExitTransition = {
                     if (com.inferno.gallery.ui.components.MediaTransitionRegistry.activeLaunchBounds != null) {
                         ExitTransition.None
                     } else {
-                        fadeOut(
-                            animationSpec = tween(
-                                durationMillis = MotionTokens.Durations.Short,
-                                easing = MotionTokens.EmphasizedAccelerateEasing
-                            )
-                        )
+                        fadeOut(tween(OneUiDuration.Short, easing = OneUiEasing.Exit))
                     }
-                }
+                },
             ) { backStackEntry ->
                 val rawMediaId = backStackEntry.arguments?.getString("mediaId") ?: return@composable
                 val mediaId = if (rawMediaId.contains("://")) {
                     rawMediaId
                 } else {
-                    try { android.net.Uri.decode(rawMediaId) } catch (e: Exception) { rawMediaId }
+                    try { android.net.Uri.decode(rawMediaId) } catch (_: Exception) { rawMediaId }
                 }
                 val bucketName = backStackEntry.arguments?.getString("bucketName")
                 val highlightText = backStackEntry.arguments?.getString("highlightText")
-                
-                androidx.compose.runtime.LaunchedEffect(mediaId, bucketName) {
+
+                LaunchedEffect(mediaId, bucketName) {
                     galleryViewModel.loadDetailMedia(mediaId, bucketName)
                 }
-                
+
                 val useFullScreen by settingsViewModel.useFullScreen.collectAsState()
                 DetailScreen(
                     mediaId = mediaId,
@@ -346,59 +234,54 @@ fun NavigationGraph(
                         navController.navigate("person/$personId")
                     },
                     onNavigateToCustomizeToolbars = { navController.navigate("customize_toolbars?target=viewer") },
-                    viewModel = galleryViewModel
+                    viewModel = galleryViewModel,
                 )
             }
 
             composable(
                 route = "collage?uris={uris}",
-                arguments = listOf(
-                    navArgument("uris") { type = NavType.StringType }
-                )
+                arguments = listOf(navArgument("uris") { type = NavType.StringType }),
             ) { backStackEntry ->
                 val uris = decodeNavUriList(backStackEntry.arguments?.getString("uris"))
                 CollageScreen(
                     initialUris = uris,
-                    onBack = { navController.popBackStackSafely(backStackEntry) }
+                    onBack = { navController.popBackStackSafely(backStackEntry) },
                 )
             }
+
             composable(
                 route = "stitch?uris={uris}",
-                arguments = listOf(
-                    navArgument("uris") { type = NavType.StringType }
-                )
+                arguments = listOf(navArgument("uris") { type = NavType.StringType }),
             ) { backStackEntry ->
                 val uris = decodeNavUriList(backStackEntry.arguments?.getString("uris"))
                 StitchScreen(
                     initialUris = uris,
-                    onBack = { navController.popBackStackSafely(backStackEntry) }
+                    onBack = { navController.popBackStackSafely(backStackEntry) },
                 )
             }
 
             composable(
                 route = "editor?uri={uri}",
-                arguments = listOf(
-                    navArgument("uri") { type = NavType.StringType }
-                ),
+                arguments = listOf(navArgument("uri") { type = NavType.StringType }),
                 enterTransition = {
                     slideInVertically(
-                        animationSpec = tween(MotionTokens.Durations.Long, easing = MotionTokens.EmphasizedEasing),
-                        initialOffsetY = { (it * 0.3f).toInt() }
-                    ) + fadeIn(MotionTokens.fastEffectsSpec())
+                        animationSpec = tween(OneUiDuration.Dialog, easing = OneUiEasing.Default),
+                        initialOffsetY = { it / 5 },
+                    ) + fadeIn(tween(OneUiDuration.Short, easing = LinearEasing))
                 },
                 exitTransition = {
                     slideOutVertically(
-                        animationSpec = tween(MotionTokens.Durations.Medium, easing = MotionTokens.EmphasizedEasing),
-                        targetOffsetY = { (it * 0.3f).toInt() }
-                    ) + fadeOut(MotionTokens.fastEffectsSpec())
+                        animationSpec = tween(OneUiDuration.Default, easing = OneUiEasing.Exit),
+                        targetOffsetY = { it / 5 },
+                    ) + fadeOut(tween(OneUiDuration.Short, easing = LinearEasing))
                 },
-                popEnterTransition = { fadeIn(MotionTokens.fastEffectsSpec()) },
+                popEnterTransition = { fadeIn(tween(OneUiDuration.Short, easing = LinearEasing)) },
                 popExitTransition = {
                     slideOutVertically(
-                        animationSpec = tween(MotionTokens.Durations.Medium, easing = MotionTokens.EmphasizedEasing),
-                        targetOffsetY = { (it * 0.3f).toInt() }
-                    ) + fadeOut(MotionTokens.fastEffectsSpec())
-                }
+                        animationSpec = tween(OneUiDuration.Default, easing = OneUiEasing.Exit),
+                        targetOffsetY = { it / 5 },
+                    ) + fadeOut(tween(OneUiDuration.Short, easing = LinearEasing))
+                },
             ) { backStackEntry ->
                 val uriString = backStackEntry.arguments?.getString("uri") ?: ""
                 val uri = android.net.Uri.parse(android.net.Uri.decode(uriString))
@@ -407,67 +290,63 @@ fun NavigationGraph(
                     onBack = { navController.popBackStackSafely(backStackEntry) },
                     onSaved = { savedUri ->
                         galleryViewModel.notifyMediaItemEdited(savedUri, isOverwrite = (savedUri == uri))
-                    }
+                    },
                 )
             }
 
             composable(
                 route = "frame_extractor?uri={uri}",
-                arguments = listOf(
-                    navArgument("uri") { type = NavType.StringType }
-                ),
+                arguments = listOf(navArgument("uri") { type = NavType.StringType }),
                 enterTransition = {
                     slideInVertically(
-                        animationSpec = tween(MotionTokens.Durations.Long, easing = MotionTokens.EmphasizedEasing),
-                        initialOffsetY = { (it * 0.3f).toInt() }
-                    ) + fadeIn(MotionTokens.fastEffectsSpec())
+                        animationSpec = tween(OneUiDuration.Dialog, easing = OneUiEasing.Default),
+                        initialOffsetY = { it / 5 },
+                    ) + fadeIn(tween(OneUiDuration.Short, easing = LinearEasing))
                 },
                 exitTransition = {
                     slideOutVertically(
-                        animationSpec = tween(MotionTokens.Durations.Medium, easing = MotionTokens.EmphasizedEasing),
-                        targetOffsetY = { (it * 0.3f).toInt() }
-                    ) + fadeOut(MotionTokens.fastEffectsSpec())
+                        animationSpec = tween(OneUiDuration.Default, easing = OneUiEasing.Exit),
+                        targetOffsetY = { it / 5 },
+                    ) + fadeOut(tween(OneUiDuration.Short, easing = LinearEasing))
                 },
-                popEnterTransition = { fadeIn(MotionTokens.fastEffectsSpec()) },
+                popEnterTransition = { fadeIn(tween(OneUiDuration.Short, easing = LinearEasing)) },
                 popExitTransition = {
                     slideOutVertically(
-                        animationSpec = tween(MotionTokens.Durations.Medium, easing = MotionTokens.EmphasizedEasing),
-                        targetOffsetY = { (it * 0.3f).toInt() }
-                    ) + fadeOut(MotionTokens.fastEffectsSpec())
-                }
+                        animationSpec = tween(OneUiDuration.Default, easing = OneUiEasing.Exit),
+                        targetOffsetY = { it / 5 },
+                    ) + fadeOut(tween(OneUiDuration.Short, easing = LinearEasing))
+                },
             ) { backStackEntry ->
                 val uriString = backStackEntry.arguments?.getString("uri") ?: ""
                 val uri = android.net.Uri.parse(android.net.Uri.decode(uriString))
                 VideoFrameExtractorScreen(
                     videoUri = uri,
-                    onBack = { navController.popBackStackSafely(backStackEntry) }
+                    onBack = { navController.popBackStackSafely(backStackEntry) },
                 )
             }
 
             composable(
                 route = "video_trimmer?uri={uri}",
-                arguments = listOf(
-                    navArgument("uri") { type = NavType.StringType }
-                ),
+                arguments = listOf(navArgument("uri") { type = NavType.StringType }),
                 enterTransition = {
                     slideInVertically(
-                        animationSpec = tween(MotionTokens.Durations.Long, easing = MotionTokens.EmphasizedEasing),
-                        initialOffsetY = { (it * 0.3f).toInt() }
-                    ) + fadeIn(MotionTokens.fastEffectsSpec())
+                        animationSpec = tween(OneUiDuration.Dialog, easing = OneUiEasing.Default),
+                        initialOffsetY = { it / 5 },
+                    ) + fadeIn(tween(OneUiDuration.Short, easing = LinearEasing))
                 },
                 exitTransition = {
                     slideOutVertically(
-                        animationSpec = tween(MotionTokens.Durations.Medium, easing = MotionTokens.EmphasizedEasing),
-                        targetOffsetY = { (it * 0.3f).toInt() }
-                    ) + fadeOut(MotionTokens.fastEffectsSpec())
+                        animationSpec = tween(OneUiDuration.Default, easing = OneUiEasing.Exit),
+                        targetOffsetY = { it / 5 },
+                    ) + fadeOut(tween(OneUiDuration.Short, easing = LinearEasing))
                 },
-                popEnterTransition = { fadeIn(MotionTokens.fastEffectsSpec()) },
+                popEnterTransition = { fadeIn(tween(OneUiDuration.Short, easing = LinearEasing)) },
                 popExitTransition = {
                     slideOutVertically(
-                        animationSpec = tween(MotionTokens.Durations.Medium, easing = MotionTokens.EmphasizedEasing),
-                        targetOffsetY = { (it * 0.3f).toInt() }
-                    ) + fadeOut(MotionTokens.fastEffectsSpec())
-                }
+                        animationSpec = tween(OneUiDuration.Default, easing = OneUiEasing.Exit),
+                        targetOffsetY = { it / 5 },
+                    ) + fadeOut(tween(OneUiDuration.Short, easing = LinearEasing))
+                },
             ) { backStackEntry ->
                 val uriString = backStackEntry.arguments?.getString("uri") ?: ""
                 val uri = android.net.Uri.parse(android.net.Uri.decode(uriString))
@@ -476,14 +355,14 @@ fun NavigationGraph(
                     onBack = { navController.popBackStackSafely(backStackEntry) },
                     onSaved = { savedUri, isOverwrite ->
                         galleryViewModel.notifyMediaItemEdited(savedUri, isOverwrite = isOverwrite)
-                    }
+                    },
                 )
             }
 
             composable("vault") {
                 com.inferno.gallery.ui.vault.PrivateSpaceScreen(
                     viewModel = galleryViewModel,
-                    onNavigateBack = { navController.popBackStackSafely() }
+                    onNavigateBack = { navController.popBackStackSafely() },
                 )
             }
 
@@ -492,17 +371,13 @@ fun NavigationGraph(
                     onBack = { navController.popBackStackSafely() },
                     onPersonClick = { personId -> navController.navigate("person/$personId") },
                     onStartScan = { settingsViewModel.startFaceIndexing() },
-                    onNavigateToSettings = {
-                        navController.navigate("settings")
-                    }
+                    onNavigateToSettings = { navController.navigate("settings") },
                 )
             }
 
             composable(
                 route = "person/{personId}",
-                arguments = listOf(
-                    navArgument("personId") { type = NavType.LongType }
-                )
+                arguments = listOf(navArgument("personId") { type = NavType.LongType }),
             ) { backStackEntry ->
                 val personId = backStackEntry.arguments?.getLong("personId") ?: return@composable
                 com.inferno.gallery.ui.people.PersonDetailScreen(
@@ -526,14 +401,14 @@ fun NavigationGraph(
                                 localExists = true,
                                 resolvedUri = uri,
                                 latitude = media.latitude,
-                                longitude = media.longitude
+                                longitude = media.longitude,
                             ),
-                            bucket
+                            bucket,
                         )
                         detailOverlay = DetailOverlayArgs(
                             mediaId = media.id.toString(),
                             bucketName = bucket,
-                            highlightText = null
+                            highlightText = null,
                         )
                     },
                     onCreateCollage = { uris ->
@@ -543,7 +418,7 @@ fun NavigationGraph(
                     onCreateStitch = { uris ->
                         val encoded = encodeNavUriList(uris)
                         navController.navigate("stitch?uris=$encoded")
-                    }
+                    },
                 )
             }
 
@@ -555,7 +430,7 @@ fun NavigationGraph(
                         nullable = true
                         defaultValue = "viewer"
                     }
-                )
+                ),
             ) { backStackEntry ->
                 val targetArg = backStackEntry.arguments?.getString("target") ?: "viewer"
                 val initialTarget = if (targetArg.equals("selection", ignoreCase = true)) {
@@ -570,41 +445,30 @@ fun NavigationGraph(
                     showTopBar = true,
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background)
+                        .background(OneUi.colors.background)
                         .statusBarsPadding()
                         .navigationBarsPadding()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(rememberScrollState()),
                 )
             }
-
         }
 
-        androidx.compose.animation.AnimatedVisibility(
+        AnimatedVisibility(
             visible = detailOverlay != null,
             enter = if (com.inferno.gallery.ui.components.MediaTransitionRegistry.activeLaunchBounds != null) {
                 EnterTransition.None
             } else {
-                fadeIn(
-                    animationSpec = tween(
-                        durationMillis = MotionTokens.Durations.Short,
-                        easing = MotionTokens.EmphasizedDecelerateEasing
-                    )
-                )
+                fadeIn(tween(OneUiDuration.Short, easing = OneUiEasing.Default))
             },
             exit = if (com.inferno.gallery.ui.components.MediaTransitionRegistry.activeLaunchBounds != null) {
                 ExitTransition.None
             } else {
-                fadeOut(
-                    animationSpec = tween(
-                        durationMillis = MotionTokens.Durations.Short,
-                        easing = MotionTokens.EmphasizedAccelerateEasing
-                    )
-                )
-            }
+                fadeOut(tween(OneUiDuration.Short, easing = OneUiEasing.Exit))
+            },
         ) {
             val args = detailOverlay
             if (args != null) {
-                androidx.compose.runtime.key(args.mediaId, args.bucketName, args.highlightText) {
+                key(args.mediaId, args.bucketName, args.highlightText) {
                     LaunchedEffect(args.mediaId, args.bucketName) {
                         galleryViewModel.loadDetailMedia(args.mediaId, args.bucketName)
                     }
@@ -640,7 +504,7 @@ fun NavigationGraph(
                             detailOverlay = null
                             navController.navigate("customize_toolbars?target=viewer")
                         },
-                        viewModel = galleryViewModel
+                        viewModel = galleryViewModel,
                     )
                 }
             }

@@ -30,7 +30,11 @@ data class UpdateInfo(
 )
 
 object UpdateChecker {
-    private const val GITHUB_RELEASES_URL = "https://api.github.com/repos/Bn5prS/Photon_Gallery/releases?per_page=5"
+    internal const val GITHUB_REPO = "Nessuno6/OpenGallery"
+    internal const val GITHUB_LATEST_RELEASE_URL = "https://api.github.com/repos/$GITHUB_REPO/releases/latest"
+    internal const val GITHUB_RELEASES_URL = "https://api.github.com/repos/$GITHUB_REPO/releases?per_page=5"
+    internal const val GITHUB_RELEASES_PAGE_URL = "https://github.com/$GITHUB_REPO/releases"
+    internal const val USER_AGENT = "OpenGallery-App"
     private const val TAG = "UpdateChecker"
 
     private val client = OkHttpClient.Builder()
@@ -43,7 +47,7 @@ object UpdateChecker {
             val request = Request.Builder()
                 .url(GITHUB_RELEASES_URL)
                 .header("Accept", "application/vnd.github.v3+json")
-                .header("User-Agent", "PhotonGallery-App")
+                .header("User-Agent", USER_AGENT)
                 .build()
 
             client.newCall(request).execute().use { response ->
@@ -60,7 +64,7 @@ object UpdateChecker {
                             downloadUrl = null,
                             apkFileName = null,
                             apkSizeBytes = 0L,
-                            releasePageUrl = "https://github.com/Bn5prS/Photon_Gallery/releases"
+                            releasePageUrl = GITHUB_RELEASES_PAGE_URL
                         )
                     }
                     return@withContext null
@@ -102,14 +106,14 @@ object UpdateChecker {
                         downloadUrl = null,
                         apkFileName = null,
                         apkSizeBytes = 0L,
-                        releasePageUrl = "https://github.com/Bn5prS/Photon_Gallery/releases"
+                        releasePageUrl = GITHUB_RELEASES_PAGE_URL
                     )
                 }
 
                 val tagName = releaseJson.optString("tag_name", "").trim()
                 val releaseTitle = releaseJson.optString("name", tagName).ifBlank { tagName }
                 val changelog = releaseJson.optString("body", "").trim()
-                val htmlUrl = releaseJson.optString("html_url", "https://github.com/Bn5prS/Photon_Gallery/releases")
+                val htmlUrl = releaseJson.optString("html_url", GITHUB_RELEASES_PAGE_URL)
 
                 val latestCleanVersion = cleanVersionString(tagName)
                 val currentCleanVersion = cleanVersionString(currentVersion)
@@ -180,11 +184,11 @@ object UpdateChecker {
     suspend fun fetchReleaseHistory(perPage: Int = 15): List<RemoteReleaseNote>? = withContext(Dispatchers.IO) {
         cachedReleaseHistory?.let { return@withContext it }
         try {
-            val url = "https://api.github.com/repos/Bn5prS/Photon_Gallery/releases?per_page=$perPage"
+            val url = "https://api.github.com/repos/$GITHUB_REPO/releases?per_page=$perPage"
             val request = Request.Builder()
                 .url(url)
                 .header("Accept", "application/vnd.github.v3+json")
-                .header("User-Agent", "PhotonGallery-App")
+                .header("User-Agent", USER_AGENT)
                 .build()
 
             client.newCall(request).execute().use { response ->

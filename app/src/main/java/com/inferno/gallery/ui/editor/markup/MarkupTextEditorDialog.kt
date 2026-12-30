@@ -2,37 +2,25 @@ package com.inferno.gallery.ui.editor.markup
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,13 +45,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.inferno.gallery.R
-import com.inferno.gallery.ui.theme.ShapeFull
-import com.inferno.gallery.ui.utils.pressScale
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiAccentButton
+import com.inferno.gallery.ui.oneui.OneUiDarkColors
+import com.inferno.gallery.ui.oneui.OneUiDialog
+import com.inferno.gallery.ui.oneui.OneUiGray
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.OneUiShapes
+import com.inferno.gallery.ui.oneui.OneUiTextButton
+import com.inferno.gallery.ui.oneui.OneUiTheme
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.recoilClickable
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+/**
+ * Samsung One UI 9 darkroom Markup Text Editor built on [OneUiDialog].
+ */
 @Composable
 fun MarkupTextEditorDialog(
     initialText: MarkupText?,
@@ -73,7 +71,7 @@ fun MarkupTextEditorDialog(
 ) {
     val haptic = LocalHapticFeedback.current
     var textValue by remember { mutableStateOf(initialText?.text ?: "") }
-    var selectedColor by remember { mutableStateOf(initialText?.color ?: Color.White) }
+    var selectedColor by remember { mutableStateOf(initialText?.color ?: OneUiGray.G01) }
     var hasBackgroundBox by remember { mutableStateOf(initialText?.hasBackgroundBox ?: true) }
     var textAlign by remember { mutableStateOf(initialText?.textAlign ?: TextAlign.Center) }
     val focusRequester = remember { FocusRequester() }
@@ -83,128 +81,106 @@ fun MarkupTextEditorDialog(
         focusRequester.requestFocus()
     }
 
-    Dialog(
-        onDismissRequest = onDismissRequest,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
-    ) {
-        Box(
+    OneUiTheme(darkTheme = true) {
+        val accent = OneUiDarkColors.accent
+        val negative = OneUiDarkColors.negative
+
+        OneUiDialog(
+            onDismissRequest = onDismissRequest,
+            title = stringResource(R.string.editor_markup_text),
+            properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.85f))
-                .imePadding()
+                .fillMaxWidth(0.94f)
+                .padding(horizontal = 8.dp),
+            buttons = {
+                if (isEditing && onDelete != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(negative.copy(alpha = 0.16f))
+                            .recoilClickable(RecoilKind.Button, CircleShape) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onDelete(initialText.id)
+                                onDismissRequest()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = OneUiIcons.painter(OneUiIcons.Delete),
+                            contentDescription = stringResource(R.string.action_delete),
+                            tint = negative,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+                OneUiTextButton(
+                    text = stringResource(R.string.action_cancel),
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onDismissRequest()
+                    }
+                )
+                OneUiAccentButton(
+                    text = stringResource(R.string.action_done),
+                    onClick = {
+                        val trimmed = textValue.trim()
+                        if (trimmed.isNotEmpty()) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val textItem = initialText?.copy(
+                                text = trimmed,
+                                color = selectedColor,
+                                hasBackgroundBox = hasBackgroundBox,
+                                textAlign = textAlign
+                            ) ?: MarkupText(
+                                text = trimmed,
+                                position = Offset(0.5f, 0.45f),
+                                color = selectedColor,
+                                scale = 1.0f,
+                                rotation = 0f,
+                                hasBackgroundBox = hasBackgroundBox,
+                                textAlign = textAlign
+                            )
+                            onConfirm(textItem)
+                        } else if (initialText != null && onDelete != null) {
+                            onDelete(initialText.id)
+                            onDismissRequest()
+                        } else {
+                            onDismissRequest()
+                        }
+                    }
+                )
+            }
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // 1. Top Bar: Cancel, Delete (if editing), Done
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onDismissRequest()
-                        },
-                        colors = ButtonDefaults.textButtonColors(contentColor = Color.White)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.action_cancel),
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                    }
+                // Live styled text preview field
+                val isDarkInk = (0.299 * selectedColor.red + 0.587 * selectedColor.green + 0.114 * selectedColor.blue) < 0.5
+                val boxBg = if (isDarkInk) OneUiGray.G01.copy(alpha = 0.94f) else OneUiGray.G100.copy(alpha = 0.88f)
 
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    if (isEditing && onDelete != null) {
-                        IconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onDelete(initialText.id)
-                                onDismissRequest()
-                            }
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_thin_delete),
-                                contentDescription = stringResource(R.string.action_delete),
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
-
-                    // Done Button
-                    FilledTonalButton(
-                        onClick = {
-                            val trimmed = textValue.trim()
-                            if (trimmed.isNotEmpty()) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                val textItem = initialText?.copy(
-                                    text = trimmed,
-                                    color = selectedColor,
-                                    hasBackgroundBox = hasBackgroundBox,
-                                    textAlign = textAlign
-                                ) ?: MarkupText(
-                                    text = trimmed,
-                                    position = Offset(0.5f, 0.45f),
-                                    color = selectedColor,
-                                    scale = 1.0f,
-                                    rotation = 0f,
-                                    hasBackgroundBox = hasBackgroundBox,
-                                    textAlign = textAlign
-                                )
-                                onConfirm(textItem)
-                            } else if (initialText != null && onDelete != null) {
-                                onDelete(initialText.id)
-                                onDismissRequest()
-                            } else {
-                                onDismissRequest()
-                            }
-                        },
-                        shape = ShapeFull,
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    ) {
-                        Text(
-                            text = stringResource(R.string.action_done),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
-                        )
-                    }
-                }
-
-                // 2. Center Area: Unobstructed, live styled text field
                 Box(
                     modifier = Modifier
-                        .weight(1f)
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                        .heightIn(min = 120.dp)
+                        .clip(OneUiShapes.TileSmall)
+                        .background(OneUiGray.G100)
+                        .padding(16.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    val isDark = (0.299 * selectedColor.red + 0.587 * selectedColor.green + 0.114 * selectedColor.blue) < 0.5
-                    val boxBg = if (isDark) Color.White.copy(alpha = 0.92f) else Color.Black.copy(alpha = 0.85f)
-
                     Box(
                         modifier = Modifier
                             .wrapContentSize()
                             .then(
                                 if (hasBackgroundBox) {
                                     Modifier
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(OneUiShapes.Thumb)
                                         .background(boxBg)
-                                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                                        .padding(horizontal = 16.dp, vertical = 10.dp)
                                 } else {
-                                    Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                                 }
                             ),
                         contentAlignment = Alignment.Center
@@ -214,13 +190,13 @@ fun MarkupTextEditorDialog(
                             onValueChange = { textValue = it },
                             textStyle = TextStyle(
                                 color = selectedColor,
-                                fontSize = 28.sp,
+                                fontSize = 24.sp,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = textAlign
                             ),
                             cursorBrush = SolidColor(selectedColor),
                             modifier = Modifier
-                                .fillMaxWidth(0.92f)
+                                .fillMaxWidth()
                                 .focusRequester(focusRequester),
                             decorationBox = { innerTextField ->
                                 Box(contentAlignment = Alignment.Center) {
@@ -228,8 +204,8 @@ fun MarkupTextEditorDialog(
                                         Text(
                                             text = stringResource(R.string.markup_text_hint),
                                             style = TextStyle(
-                                                color = if (hasBackgroundBox) selectedColor.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.55f),
-                                                fontSize = 28.sp,
+                                                color = if (hasBackgroundBox) selectedColor.copy(alpha = 0.45f) else OneUiGray.G40,
+                                                fontSize = 24.sp,
                                                 fontWeight = FontWeight.Medium,
                                                 textAlign = textAlign
                                             )
@@ -242,22 +218,17 @@ fun MarkupTextEditorDialog(
                     }
                 }
 
-                // 3. Middle Options Row: Alignment and Background Box Toggle directly above colors
+                // Alignment + Background box capsule controls
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Text Alignment toggle button (Left -> Center -> Right -> Left)
-                    Surface(
-                        shape = ShapeFull,
-                        color = Color.White.copy(alpha = 0.18f),
-                        contentColor = Color.White,
+                    Row(
                         modifier = Modifier
-                            .pressScale()
-                            .clickable {
+                            .clip(CircleShape)
+                            .background(OneUiGray.G90)
+                            .recoilClickable(RecoilKind.Button, CircleShape) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 textAlign = when (textAlign) {
                                     TextAlign.Left -> TextAlign.Center
@@ -265,94 +236,86 @@ fun MarkupTextEditorDialog(
                                     else -> TextAlign.Left
                                 }
                             }
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(
-                                    when (textAlign) {
-                                        TextAlign.Left -> R.drawable.ic_ms_thin_format_align_left
-                                        TextAlign.Right -> R.drawable.ic_ms_thin_format_align_right
-                                        else -> R.drawable.ic_ms_thin_format_align_center
-                                    }
-                                ),
-                                contentDescription = stringResource(R.string.markup_text_alignment_cd),
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = when (textAlign) {
-                                    TextAlign.Left -> stringResource(R.string.markup_align_left)
-                                    TextAlign.Right -> stringResource(R.string.markup_align_right)
-                                    else -> stringResource(R.string.markup_align_center)
-                                },
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
-                            )
-                        }
+                        Icon(
+                            imageVector = ImageVector.vectorResource(
+                                when (textAlign) {
+                                    TextAlign.Left -> R.drawable.ic_ms_thin_format_align_left
+                                    TextAlign.Right -> R.drawable.ic_ms_thin_format_align_right
+                                    else -> R.drawable.ic_ms_thin_format_align_center
+                                }
+                            ),
+                            contentDescription = stringResource(R.string.markup_text_alignment_cd),
+                            tint = OneUiGray.G01,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = when (textAlign) {
+                                TextAlign.Left -> stringResource(R.string.markup_align_left)
+                                TextAlign.Right -> stringResource(R.string.markup_align_right)
+                                else -> stringResource(R.string.markup_align_center)
+                            },
+                            style = OneUi.type.chip,
+                            color = OneUiGray.G01
+                        )
                     }
 
-                    // Background box toggle pill (in the bottom!)
-                    Surface(
-                        shape = ShapeFull,
-                        color = if (hasBackgroundBox) MaterialTheme.colorScheme.primaryContainer else Color.White.copy(alpha = 0.18f),
-                        contentColor = if (hasBackgroundBox) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
+                    Row(
                         modifier = Modifier
-                            .pressScale()
-                            .clickable {
+                            .clip(CircleShape)
+                            .background(if (hasBackgroundBox) accent.copy(alpha = 0.22f) else OneUiGray.G90)
+                            .recoilClickable(RecoilKind.Button, CircleShape) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 hasBackgroundBox = !hasBackgroundBox
                             }
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_thin_border_all),
-                                contentDescription = stringResource(R.string.markup_bg_box_cd),
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = stringResource(if (hasBackgroundBox) R.string.markup_box_fill else R.string.markup_box_none),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
-                            )
-                        }
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_thin_border_all),
+                            contentDescription = stringResource(R.string.markup_bg_box_cd),
+                            tint = if (hasBackgroundBox) accent else OneUiGray.G01,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = stringResource(if (hasBackgroundBox) R.string.markup_box_fill else R.string.markup_box_none),
+                            style = OneUi.type.chip,
+                            color = if (hasBackgroundBox) accent else OneUiGray.G01
+                        )
                     }
                 }
 
-                // 4. Bottom Bar: Horizontal color palette directly above the keyboard
+                // Horizontal color palette
                 LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    contentPadding = PaddingValues(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     items(MarkupPalette.COLORS) { color ->
                         val isSelected = color == selectedColor
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
-                                .pressScale()
+                                .size(34.dp)
                                 .clip(CircleShape)
                                 .background(color)
                                 .border(
-                                    width = if (isSelected) 3.dp else 1.dp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.35f),
+                                    width = if (isSelected) 2.5.dp else 1.dp,
+                                    color = if (isSelected) accent else OneUiGray.G70,
                                     shape = CircleShape
                                 )
-                                .clickable {
+                                .recoilClickable(RecoilKind.Button, CircleShape) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     selectedColor = color
                                 },
                             contentAlignment = Alignment.Center
                         ) {
                             if (isSelected) {
-                                val checkTint = if (color == Color.White || color == Color(0xFFFFD600)) Color.Black else Color.White
+                                val checkTint = if (color == Color.White || color == Color(0xFFFFD600)) Color.Black else Color.White // ONEUI-OK: palette contrast check
                                 Icon(
                                     imageVector = ImageVector.vectorResource(R.drawable.ic_ms_thin_check),
                                     contentDescription = null,

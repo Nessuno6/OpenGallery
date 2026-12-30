@@ -1,6 +1,6 @@
 <resources>
     <!-- Application Brand -->
-    <string name="app_name">Photon Gallery</string>
+    <string name="app_name">Open Gallery</string>
     <string name="app_description">An open-source, privacy-first Android gallery designed around performance and stunning visuals.</string>
 
     <!-- Navigation &amp; Tabs -->
@@ -123,7 +123,7 @@
     <string name="onboarding_welcome_tagline">An open-source gallery to browse, organize, and search your media library.</string>
     <string name="onboarding_action_get_started">Get Started</string>
     <string name="onboarding_permissions_header">Library access</string>
-    <string name="onboarding_permissions_subtitle">Allow storage permissions so Photon Gallery can browse albums, timelines, and move files.</string>
+    <string name="onboarding_permissions_subtitle">Allow storage permissions so Open Gallery can browse albums, timelines, and move files.</string>
     <string name="onboarding_required_permissions">Required Permissions</string>
     <string name="onboarding_perm_photos_videos_title">Photos &amp; videos</string>
     <string name="onboarding_perm_photos_videos_desc">Browse albums, timelines, and fullscreen media</string>
@@ -198,7 +198,7 @@
     <string name="setting_show_album_size">Show Album Storage Size</string>
     <string name="setting_show_album_size_sub">Display disk storage size on album cards</string>
     <string name="setting_app_language">App Language</string>
-    <string name="setting_app_language_sub">Change the display language for Photon Gallery</string>
+    <string name="setting_app_language_sub">Change the display language for Open Gallery</string>
     <string name="setting_show_hidden">Show Hidden Albums</string>
     <string name="setting_show_hidden_sub">Display dot-prefixed and hidden system media folders</string>
     <string name="setting_show_empty">Show Empty Albums</string>
@@ -407,15 +407,15 @@
     <string name="about_project_opensource">Project &amp; Open Source</string>
     <string name="about_licenses">Open Source Licenses</string>
     <string name="about_licenses_sub">Attributions for third-party libraries and tools</string>
-    <string name="about_brand_footer">Photon Gallery • Free &amp; Open Source</string>
+    <string name="about_brand_footer">Open Gallery • Free &amp; Open Source</string>
     <string name="update_status_checking">Checking for updates…</string>
     <string name="update_status_available">v%1$s available! Click to update</string>
     <string name="update_status_uptodate">Installed: v%1$s (Up to date)</string>
     <string name="update_status_downloaded">v%1$s downloaded. Ready to install</string>
     <string name="update_status_build">Installed: v%1$s (Build %2$d)</string>
     <string name="notification_channel_updates">App Updates</string>
-    <string name="notification_channel_updates_desc">Notifies when a new version of Photon Gallery is available</string>
-    <string name="notification_update_title">Photon Gallery %1$s Available</string>
+    <string name="notification_channel_updates_desc">Notifies when a new version of Open Gallery is available</string>
+    <string name="notification_update_title">Open Gallery %1$s Available</string>
     <string name="notification_update_body_named">%1$s • Tap to download and install</string>
     <string name="notification_update_body_version">Version %1$s is ready to download and install</string>
     <string name="notification_update_available">Update Available</string>

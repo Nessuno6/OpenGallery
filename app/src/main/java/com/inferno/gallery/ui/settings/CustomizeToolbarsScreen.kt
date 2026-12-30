@@ -2,7 +2,9 @@ package com.inferno.gallery.ui.settings
 
 import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,24 +12,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,26 +52,39 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.inferno.gallery.R
 import com.inferno.gallery.ui.components.DragActionType
 import com.inferno.gallery.ui.components.DragDropTargetZone
-import com.inferno.gallery.ui.components.ExpressiveButton
-import com.inferno.gallery.ui.components.PhotonBackButton
 import com.inferno.gallery.ui.components.rememberToolbarDragDropState
 import com.inferno.gallery.ui.model.SelectionDockAction
 import com.inferno.gallery.ui.model.ViewerToolbarAction
-import com.inferno.gallery.ui.theme.MotionTokens
-import com.inferno.gallery.ui.theme.ShapeExtraLarge
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiBottomEdgeVeil
+import com.inferno.gallery.ui.oneui.OneUiCapsuleButton
+import com.inferno.gallery.ui.oneui.OneUiCardGroup
+import com.inferno.gallery.ui.oneui.OneUiChip
+import com.inferno.gallery.ui.oneui.OneUiDimens
+import com.inferno.gallery.ui.oneui.OneUiDuration
+import com.inferno.gallery.ui.oneui.OneUiEasing
+import com.inferno.gallery.ui.oneui.OneUiGray
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.OneUiSectionLabel
+import com.inferno.gallery.ui.oneui.OneUiTopEdgeVeil
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.recoilClickable
 import com.inferno.gallery.ui.theme.getSegmentShape
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 
 enum class ToolbarCustomizationTarget {
     VIEWER,
     SELECTION_DOCK
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CustomizeToolbarsScreen(
     onBackClick: () -> Unit,
@@ -84,11 +93,17 @@ fun CustomizeToolbarsScreen(
     showTopBar: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val c = OneUi.colors
     val context = LocalContext.current
     val resources = androidx.compose.ui.platform.LocalResources.current
     val haptics = LocalHapticFeedback.current
+    val hazeState = remember { HazeState() }
 
-    var selectedTarget by remember { mutableStateOf(initialTarget) }
+    var selectedTargetName by rememberSaveable(initialTarget) { mutableStateOf(initialTarget.name) }
+    val selectedTarget = remember(selectedTargetName) {
+        runCatching { ToolbarCustomizationTarget.valueOf(selectedTargetName) }
+            .getOrDefault(ToolbarCustomizationTarget.VIEWER)
+    }
 
     val viewerActiveIds by settingsViewModel.viewerToolbarActions.collectAsState()
     val selectionActiveIds by settingsViewModel.selectionDockActions.collectAsState()
@@ -119,84 +134,96 @@ fun CustomizeToolbarsScreen(
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .widthIn(max = com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.TabletSettingsMaxWidth)
+                .widthIn(max = 640.dp)
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .then(if (showTopBar) Modifier.hazeSource(hazeState) else Modifier)
+                .padding(horizontal = OneUiDimens.PageMargin, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // ── Header ─────────────────────────────────────────
+            // ── One UI 9 64dp Sub-page Header ───────────────────────────────
             if (showTopBar) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        .height(OneUiDimens.ToolbarHeight)
+                        .padding(horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    PhotonBackButton(onClick = onBackClick)
-                    Column {
-                        Text(
-                            text = stringResource(R.string.customize_toolbars_title),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = stringResource(R.string.customize_toolbars_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Box(
+                        modifier = Modifier
+                            .size(OneUiDimens.ActionSlot)
+                            .recoilClickable(RecoilKind.Button, CircleShape, onClick = onBackClick),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = OneUiIcons.painter(OneUiIcons.Back),
+                            contentDescription = stringResource(R.string.action_back),
+                            tint = c.onSurface,
+                            modifier = Modifier.size(OneUiDimens.IconSize)
                         )
                     }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.customize_toolbars_title),
+                        style = OneUi.type.subpageTitle,
+                        color = c.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
-            // ── Target Switcher ────────────────────────────────
-            SingleChoiceSegmentedButtonRow(
+            // ── Segmented Target Switcher (One UI Capsule Chips) ─────────────
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp)
+                    .clip(CircleShape)
+                    .background(c.surface)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                SegmentedButton(
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                    onClick = {
-                        selectedTarget = ToolbarCustomizationTarget.VIEWER
-                        dragDropState.reset()
-                        slotCenters.clear()
-                    },
+                OneUiChip(
+                    text = stringResource(R.string.toolbar_target_viewer),
                     selected = selectedTarget == ToolbarCustomizationTarget.VIEWER,
-                    label = { Text(stringResource(R.string.toolbar_target_viewer)) }
-                )
-                SegmentedButton(
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    modifier = Modifier.weight(1f),
                     onClick = {
-                        selectedTarget = ToolbarCustomizationTarget.SELECTION_DOCK
+                        selectedTargetName = ToolbarCustomizationTarget.VIEWER.name
                         dragDropState.reset()
                         slotCenters.clear()
-                    },
+                    }
+                )
+                OneUiChip(
+                    text = stringResource(R.string.toolbar_target_selection),
                     selected = selectedTarget == ToolbarCustomizationTarget.SELECTION_DOCK,
-                    label = { Text(stringResource(R.string.toolbar_target_selection)) }
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        selectedTargetName = ToolbarCustomizationTarget.SELECTION_DOCK.name
+                        dragDropState.reset()
+                        slotCenters.clear()
+                    }
                 )
             }
 
-            // ── Live Interactive Preview Area ───────────────────
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = androidx.compose.foundation.BorderStroke(
-                    width = 1.dp,
-                    color = if (dragDropState.hoverTargetZone == DragDropTargetZone.TOOLBAR)
-                        MaterialTheme.colorScheme.primary
-                    else
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                ),
+            // ── Live Interactive Preview Card (26dp flat OneUiCardGroup) ─────
+            val toolbarHovered = dragDropState.hoverTargetZone == DragDropTargetZone.TOOLBAR
+            OneUiCardGroup(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp)
                     .onGloballyPositioned { coordinates ->
                         toolbarBounds = coordinates.boundsInRoot()
                     }
+                    .then(
+                        if (toolbarHovered) {
+                            Modifier.border(1.5.dp, c.accent, com.inferno.gallery.ui.oneui.OneUiShapes.Card)
+                        } else {
+                            Modifier
+                        }
+                    )
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(
@@ -206,277 +233,148 @@ fun CustomizeToolbarsScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.toolbar_live_preview),
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface
+                            style = OneUi.type.listPrimary.copy(fontWeight = FontWeight.SemiBold),
+                            color = c.onSurface
                         )
                         Text(
                             text = stringResource(R.string.toolbar_tools_count, currentActiveIds.size),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
+                            style = OneUi.type.listSecondary.copy(fontWeight = FontWeight.SemiBold),
+                            color = c.accent
                         )
                     }
 
                     Text(
                         text = stringResource(R.string.toolbar_drag_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = OneUi.type.listSecondary,
+                        color = c.onSurfaceVariant,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 2.dp, bottom = 20.dp)
+                            .padding(top = 4.dp, bottom = 18.dp)
                     )
 
-                    // The actual live pill mockup
+                    // Live floating capsule pill mockup
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 12.dp),
+                            .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (selectedTarget == ToolbarCustomizationTarget.VIEWER) {
-                            // Viewer Segmented Layered Pill (Exact 1:1 match with DetailScreen)
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                border = null,
-                                tonalElevation = 0.dp,
-                                shadowElevation = 0.dp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .widthIn(max = 380.dp)
-                                    .height(64.dp)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 380.dp)
+                                .height(64.dp)
+                                .clip(CircleShape)
+                                .background(c.surfaceContainer)
+                                .padding(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(6.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    val total = currentActiveIds.size
-                                    currentActiveIds.forEachIndexed { index, id ->
+                                val total = currentActiveIds.size
+                                currentActiveIds.forEachIndexed { index, id ->
+                                    val (iconRes, labelRes) = if (selectedTarget == ToolbarCustomizationTarget.VIEWER) {
                                         val action = ViewerToolbarAction.fromId(id) ?: return@forEachIndexed
-                                        val tileShape = getSegmentShape(
-                                            index = index,
-                                            total = total,
-                                            outerCorner = 26.dp,
-                                            innerCorner = 6.dp
-                                        )
-
-                                        val isBeingDragged = dragDropState.isDragging &&
-                                                dragDropState.dragSourceZone == DragDropTargetZone.TOOLBAR &&
-                                                dragDropState.draggedId == id
-
-                                        val isSlotHovered = dragDropState.isDragging &&
-                                                dragDropState.hoverTargetZone == DragDropTargetZone.TOOLBAR &&
-                                                dragDropState.hoverSlotIndex == index
-
-                                        val slotScale by animateFloatAsState(
-                                            targetValue = when {
-                                                isSlotHovered && !isBeingDragged -> 1.08f
-                                                else -> 1f
-                                            },
-                                            animationSpec = MotionTokens.bouncySpring(),
-                                            label = "viewerSlotScale"
-                                        )
-
-                                        var itemPositionInRoot by remember { mutableStateOf(Offset.Zero) }
-
-                                        Surface(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .fillMaxHeight()
-                                                .onGloballyPositioned { coords ->
-                                                    itemPositionInRoot = coords.positionInRoot()
-                                                    slotCenters[index] = coords.boundsInRoot().center.x
-                                                }
-                                                .graphicsLayer {
-                                                    scaleX = slotScale
-                                                    scaleY = slotScale
-                                                    alpha = if (isBeingDragged) 0.25f else 1f
-                                                }
-                                                .pointerInput(id, index) {
-                                                    detectDragGestures(
-                                                        onDragStart = { localOffset ->
-                                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                            dragDropState.startDrag(
-                                                                id = id,
-                                                                sourceZone = DragDropTargetZone.TOOLBAR,
-                                                                sourceIndex = index,
-                                                                initialGlobalOffset = itemPositionInRoot + localOffset
-                                                            )
-                                                        },
-                                                        onDrag = { change, dragAmount ->
-                                                            change.consume()
-                                                            val sortedCenters = slotCenters.entries.sortedBy { it.key }.map { it.value }
-                                                            dragDropState.updateDrag(
-                                                                dragDelta = dragAmount,
-                                                                toolbarBounds = toolbarBounds,
-                                                                shelfBounds = shelfBounds,
-                                                                slotCenters = sortedCenters
-                                                            )
-                                                        },
-                                                        onDragEnd = {
-                                                            val result = dragDropState.endDrag(
-                                                                currentActive = currentActiveIds,
-                                                                currentAvailable = currentAvailableIds
-                                                            )
-                                                            if (result.actionTaken != DragActionType.REJECTED) {
-                                                                settingsViewModel.updateViewerToolbarActions(result.updatedActive)
-                                                            } else if (currentActiveIds.size <= 2 && dragDropState.hoverTargetZone == DragDropTargetZone.SHELF) {
-                                                                Toast.makeText(context, resources.getString(R.string.toolbar_min_limit_toast), Toast.LENGTH_SHORT).show()
-                                                            }
-                                                        },
-                                                        onDragCancel = { dragDropState.reset() }
-                                                    )
-                                                },
-                                            shape = tileShape,
-                                            color = if (isSlotHovered && !isBeingDragged)
-                                                MaterialTheme.colorScheme.primaryContainer
-                                            else
-                                                MaterialTheme.colorScheme.surfaceContainerHighest,
-                                            border = null,
-                                            tonalElevation = 0.dp,
-                                            shadowElevation = 0.dp
-                                        ) {
-                                            Box(
-                                                modifier = Modifier.fillMaxSize(),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = ImageVector.vectorResource(action.iconRes),
-                                                    contentDescription = stringResource(action.labelRes),
-                                                    tint = if (isSlotHovered && !isBeingDragged)
-                                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                                    else
-                                                        MaterialTheme.colorScheme.onSurface,
-                                                    modifier = Modifier.size(22.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            // Selection Dock Layered Pill (matches MainAppLayout selection pill & Viewer pill)
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                border = null,
-                                tonalElevation = 0.dp,
-                                shadowElevation = 2.dp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .widthIn(max = 380.dp)
-                                    .height(64.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(6.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    val total = currentActiveIds.size
-                                    currentActiveIds.forEachIndexed { index, id ->
+                                        action.iconRes to action.labelRes
+                                    } else {
                                         val action = SelectionDockAction.fromId(id) ?: return@forEachIndexed
-                                        val tileShape = getSegmentShape(
-                                            index = index,
-                                            total = total,
-                                            outerCorner = 26.dp,
-                                            innerCorner = 6.dp
-                                        )
+                                        action.iconRes to action.labelRes
+                                    }
 
-                                        val isBeingDragged = dragDropState.isDragging &&
-                                                dragDropState.dragSourceZone == DragDropTargetZone.TOOLBAR &&
-                                                dragDropState.draggedId == id
+                                    val tileShape = getSegmentShape(
+                                        index = index,
+                                        total = total,
+                                        outerCorner = 26.dp,
+                                        innerCorner = 8.dp
+                                    )
 
-                                        val isSlotHovered = dragDropState.isDragging &&
-                                                dragDropState.hoverTargetZone == DragDropTargetZone.TOOLBAR &&
-                                                dragDropState.hoverSlotIndex == index
+                                    val isBeingDragged = dragDropState.isDragging &&
+                                        dragDropState.dragSourceZone == DragDropTargetZone.TOOLBAR &&
+                                        dragDropState.draggedId == id
 
-                                        val slotScale by animateFloatAsState(
-                                            targetValue = when {
-                                                isSlotHovered && !isBeingDragged -> 1.08f
-                                                else -> 1f
-                                            },
-                                            animationSpec = MotionTokens.bouncySpring(),
-                                            label = "dockSlotScale"
-                                        )
+                                    val isSlotHovered = dragDropState.isDragging &&
+                                        dragDropState.hoverTargetZone == DragDropTargetZone.TOOLBAR &&
+                                        dragDropState.hoverSlotIndex == index
 
-                                        var itemPositionInRoot by remember { mutableStateOf(Offset.Zero) }
+                                    val slotScale by animateFloatAsState(
+                                        targetValue = if (isSlotHovered && !isBeingDragged) 1.06f else 1f,
+                                        animationSpec = tween(OneUiDuration.Short, easing = OneUiEasing.Default),
+                                        label = "toolbarSlotScale"
+                                    )
 
-                                        Surface(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .fillMaxHeight()
-                                                .onGloballyPositioned { coords ->
-                                                    itemPositionInRoot = coords.positionInRoot()
-                                                    slotCenters[index] = coords.boundsInRoot().center.x
-                                                }
-                                                .graphicsLayer {
-                                                    scaleX = slotScale
-                                                    scaleY = slotScale
-                                                    alpha = if (isBeingDragged) 0.25f else 1f
-                                                }
-                                                .pointerInput(id, index) {
-                                                    detectDragGestures(
-                                                        onDragStart = { localOffset ->
-                                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                            dragDropState.startDrag(
-                                                                id = id,
-                                                                sourceZone = DragDropTargetZone.TOOLBAR,
-                                                                sourceIndex = index,
-                                                                initialGlobalOffset = itemPositionInRoot + localOffset
-                                                            )
-                                                        },
-                                                        onDrag = { change, dragAmount ->
-                                                            change.consume()
-                                                            val sortedCenters = slotCenters.entries.sortedBy { it.key }.map { it.value }
-                                                            dragDropState.updateDrag(
-                                                                dragDelta = dragAmount,
-                                                                toolbarBounds = toolbarBounds,
-                                                                shelfBounds = shelfBounds,
-                                                                slotCenters = sortedCenters
-                                                            )
-                                                        },
-                                                        onDragEnd = {
-                                                            val result = dragDropState.endDrag(
-                                                                currentActive = currentActiveIds,
-                                                                currentAvailable = currentAvailableIds
-                                                            )
-                                                            if (result.actionTaken != DragActionType.REJECTED) {
-                                                                settingsViewModel.updateSelectionDockActions(result.updatedActive)
-                                                            } else if (currentActiveIds.size <= 2 && dragDropState.hoverTargetZone == DragDropTargetZone.SHELF) {
-                                                                Toast.makeText(context, resources.getString(R.string.toolbar_min_limit_toast), Toast.LENGTH_SHORT).show()
-                                                            }
-                                                        },
-                                                        onDragCancel = { dragDropState.reset() }
-                                                    )
-                                                },
-                                            shape = tileShape,
-                                            color = if (isSlotHovered && !isBeingDragged)
-                                                MaterialTheme.colorScheme.primaryContainer
-                                            else
-                                                MaterialTheme.colorScheme.surfaceContainerHighest,
-                                            border = null,
-                                            tonalElevation = 0.dp,
-                                            shadowElevation = 0.dp
-                                        ) {
-                                            Box(
-                                                modifier = Modifier.fillMaxSize(),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = ImageVector.vectorResource(action.iconRes),
-                                                    contentDescription = stringResource(action.labelRes),
-                                                    tint = if (isSlotHovered && !isBeingDragged)
-                                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                                    else
-                                                        MaterialTheme.colorScheme.onSurface,
-                                                    modifier = Modifier.size(22.dp)
-                                                )
+                                    var itemPositionInRoot by remember { mutableStateOf(Offset.Zero) }
+
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .onGloballyPositioned { coords ->
+                                                itemPositionInRoot = coords.positionInRoot()
+                                                slotCenters[index] = coords.boundsInRoot().center.x
                                             }
-                                        }
+                                            .graphicsLayer {
+                                                scaleX = slotScale
+                                                scaleY = slotScale
+                                                alpha = if (isBeingDragged) 0.25f else 1f
+                                            }
+                                            .clip(tileShape)
+                                            .background(
+                                                if (isSlotHovered && !isBeingDragged) c.accent.copy(alpha = 0.20f)
+                                                else c.surface
+                                            )
+                                            .pointerInput(id, index, selectedTarget) {
+                                                detectDragGestures(
+                                                    onDragStart = { localOffset ->
+                                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        dragDropState.startDrag(
+                                                            id = id,
+                                                            sourceZone = DragDropTargetZone.TOOLBAR,
+                                                            sourceIndex = index,
+                                                            initialGlobalOffset = itemPositionInRoot + localOffset
+                                                        )
+                                                    },
+                                                    onDrag = { change, dragAmount ->
+                                                        change.consume()
+                                                        val sortedCenters = slotCenters.entries.sortedBy { it.key }.map { it.value }
+                                                        dragDropState.updateDrag(
+                                                            dragDelta = dragAmount,
+                                                            toolbarBounds = toolbarBounds,
+                                                            shelfBounds = shelfBounds,
+                                                            slotCenters = sortedCenters
+                                                        )
+                                                    },
+                                                    onDragEnd = {
+                                                        val result = dragDropState.endDrag(
+                                                            currentActive = currentActiveIds,
+                                                            currentAvailable = currentAvailableIds
+                                                        )
+                                                        if (result.actionTaken != DragActionType.REJECTED) {
+                                                            if (selectedTarget == ToolbarCustomizationTarget.VIEWER) {
+                                                                settingsViewModel.updateViewerToolbarActions(result.updatedActive)
+                                                            } else {
+                                                                settingsViewModel.updateSelectionDockActions(result.updatedActive)
+                                                            }
+                                                        } else if (currentActiveIds.size <= 2 && dragDropState.hoverTargetZone == DragDropTargetZone.SHELF) {
+                                                            Toast.makeText(
+                                                                context,
+                                                                resources.getString(R.string.toolbar_min_limit_toast),
+                                                                Toast.LENGTH_SHORT
+                                                            ).show()
+                                                        }
+                                                    },
+                                                    onDragCancel = { dragDropState.reset() }
+                                                )
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = ImageVector.vectorResource(iconRes),
+                                            contentDescription = stringResource(labelRes),
+                                            tint = if (isSlotHovered && !isBeingDragged) c.accent else c.onSurface,
+                                            modifier = Modifier.size(22.dp)
+                                        )
                                     }
                                 }
                             }
@@ -485,142 +383,130 @@ fun CustomizeToolbarsScreen(
                 }
             }
 
-            // ── Available Tools Shelf (Drop zone to remove) ─────
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = androidx.compose.foundation.BorderStroke(
-                    width = 1.dp,
-                    color = if (dragDropState.hoverTargetZone == DragDropTargetZone.SHELF)
-                        MaterialTheme.colorScheme.error
-                    else
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onGloballyPositioned { coordinates ->
-                        shelfBounds = coordinates.boundsInRoot()
-                    }
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+            // ── Available Tools Shelf Card (26dp flat OneUiCardGroup) ────────
+            Column(modifier = Modifier.fillMaxWidth()) {
+                OneUiSectionLabel(text = stringResource(R.string.toolbar_available_shelf))
+                val shelfHovered = dragDropState.hoverTargetZone == DragDropTargetZone.SHELF
+                OneUiCardGroup(
+                    modifier = Modifier
+                        .onGloballyPositioned { coordinates ->
+                            shelfBounds = coordinates.boundsInRoot()
+                        }
+                        .then(
+                            if (shelfHovered) {
+                                Modifier.border(1.5.dp, c.negative, com.inferno.gallery.ui.oneui.OneUiShapes.Card)
+                            } else {
+                                Modifier
+                            }
+                        )
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = stringResource(R.string.toolbar_available_shelf),
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
                             text = stringResource(R.string.toolbar_shelf_drop_hint),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = OneUi.type.listSecondary,
+                            color = if (shelfHovered) c.negative else c.onSurfaceVariant
                         )
-                    }
 
-                    if (currentAvailableIds.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 16.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = stringResource(R.string.toolbar_all_tools_active),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    } else {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            currentAvailableIds.forEachIndexed { index, id ->
-                                val (iconRes, labelRes) = if (selectedTarget == ToolbarCustomizationTarget.VIEWER) {
-                                    val action = ViewerToolbarAction.fromId(id) ?: return@forEachIndexed
-                                    action.iconRes to action.labelRes
-                                } else {
-                                    val action = SelectionDockAction.fromId(id) ?: return@forEachIndexed
-                                    action.iconRes to action.labelRes
-                                }
+                        if (currentAvailableIds.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.toolbar_all_tools_active),
+                                    style = OneUi.type.body,
+                                    color = c.onSurfaceVariant
+                                )
+                            }
+                        } else {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                currentAvailableIds.forEachIndexed { index, id ->
+                                    val (iconRes, labelRes) = if (selectedTarget == ToolbarCustomizationTarget.VIEWER) {
+                                        val action = ViewerToolbarAction.fromId(id) ?: return@forEachIndexed
+                                        action.iconRes to action.labelRes
+                                    } else {
+                                        val action = SelectionDockAction.fromId(id) ?: return@forEachIndexed
+                                        action.iconRes to action.labelRes
+                                    }
 
-                                val isBeingDragged = dragDropState.isDragging &&
+                                    val isBeingDragged = dragDropState.isDragging &&
                                         dragDropState.dragSourceZone == DragDropTargetZone.SHELF &&
                                         dragDropState.draggedId == id
 
-                                var itemPositionInRoot by remember { mutableStateOf(Offset.Zero) }
+                                    var itemPositionInRoot by remember { mutableStateOf(Offset.Zero) }
 
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                                    modifier = Modifier
-                                        .onGloballyPositioned { coords ->
-                                            itemPositionInRoot = coords.positionInRoot()
-                                        }
-                                        .graphicsLayer {
-                                            alpha = if (isBeingDragged) 0.25f else 1f
-                                        }
-                                        .pointerInput(id, index) {
-                                            detectDragGestures(
-                                                onDragStart = { localOffset ->
-                                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    dragDropState.startDrag(
-                                                        id = id,
-                                                        sourceZone = DragDropTargetZone.SHELF,
-                                                        sourceIndex = index,
-                                                        initialGlobalOffset = itemPositionInRoot + localOffset
-                                                    )
-                                                },
-                                                onDrag = { change, dragAmount ->
-                                                    change.consume()
-                                                    val sortedCenters = slotCenters.entries.sortedBy { it.key }.map { it.value }
-                                                    dragDropState.updateDrag(
-                                                        dragDelta = dragAmount,
-                                                        toolbarBounds = toolbarBounds,
-                                                        shelfBounds = shelfBounds,
-                                                        slotCenters = sortedCenters
-                                                    )
-                                                },
-                                                onDragEnd = {
-                                                    val result = dragDropState.endDrag(
-                                                        currentActive = currentActiveIds,
-                                                        currentAvailable = currentAvailableIds
-                                                    )
-                                                    if (result.actionTaken != DragActionType.REJECTED) {
-                                                        if (selectedTarget == ToolbarCustomizationTarget.VIEWER) {
-                                                            settingsViewModel.updateViewerToolbarActions(result.updatedActive)
-                                                        } else {
-                                                            settingsViewModel.updateSelectionDockActions(result.updatedActive)
-                                                        }
-                                                    }
-                                                },
-                                                onDragCancel = { dragDropState.reset() }
-                                            )
-                                        }
-                                ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        modifier = Modifier
+                                            .onGloballyPositioned { coords ->
+                                                itemPositionInRoot = coords.positionInRoot()
+                                            }
+                                            .graphicsLayer {
+                                                alpha = if (isBeingDragged) 0.25f else 1f
+                                            }
+                                            .clip(CircleShape)
+                                            .background(c.surfaceContainer)
+                                            .pointerInput(id, index, selectedTarget) {
+                                                detectDragGestures(
+                                                    onDragStart = { localOffset ->
+                                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        dragDropState.startDrag(
+                                                            id = id,
+                                                            sourceZone = DragDropTargetZone.SHELF,
+                                                            sourceIndex = index,
+                                                            initialGlobalOffset = itemPositionInRoot + localOffset
+                                                        )
+                                                    },
+                                                    onDrag = { change, dragAmount ->
+                                                        change.consume()
+                                                        val sortedCenters = slotCenters.entries.sortedBy { it.key }.map { it.value }
+                                                        dragDropState.updateDrag(
+                                                            dragDelta = dragAmount,
+                                                            toolbarBounds = toolbarBounds,
+                                                            shelfBounds = shelfBounds,
+                                                            slotCenters = sortedCenters
+                                                        )
+                                                    },
+                                                    onDragEnd = {
+                                                        val result = dragDropState.endDrag(
+                                                            currentActive = currentActiveIds,
+                                                            currentAvailable = currentAvailableIds
+                                                        )
+                                                        if (result.actionTaken != DragActionType.REJECTED) {
+                                                            if (selectedTarget == ToolbarCustomizationTarget.VIEWER) {
+                                                                settingsViewModel.updateViewerToolbarActions(result.updatedActive)
+                                                            } else {
+                                                                settingsViewModel.updateSelectionDockActions(result.updatedActive)
+                                                            }
+                                                        }
+                                                    },
+                                                    onDragCancel = { dragDropState.reset() }
+                                                )
+                                            }
+                                            .padding(horizontal = 14.dp, vertical = 9.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Icon(
                                             imageVector = ImageVector.vectorResource(iconRes),
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
+                                            tint = c.accent,
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Text(
                                             text = stringResource(labelRes),
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            style = OneUi.type.chip,
+                                            color = c.onSurface
                                         )
                                     }
                                 }
@@ -630,14 +516,15 @@ fun CustomizeToolbarsScreen(
                 }
             }
 
-            // ── Reset to Defaults ──────────────────────────────
+            // ── Reset to Defaults Capsule Button ─────────────────────────────
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 12.dp),
                 horizontalArrangement = Arrangement.Center
             ) {
-                ExpressiveButton(
+                OneUiCapsuleButton(
+                    text = stringResource(R.string.toolbar_reset_button),
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         if (selectedTarget == ToolbarCustomizationTarget.VIEWER) {
@@ -645,32 +532,26 @@ fun CustomizeToolbarsScreen(
                         } else {
                             settingsViewModel.resetSelectionDockActions()
                         }
-                        Toast.makeText(context, resources.getString(R.string.toolbar_reset_toast), Toast.LENGTH_SHORT).show()
-                    },
-                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    shape = CircleShape
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_refresh),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.toolbar_reset_button),
-                            style = MaterialTheme.typography.labelLarge
-                        )
+                        Toast.makeText(
+                            context,
+                            resources.getString(R.string.toolbar_reset_toast),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
-                }
+                )
+            }
+
+            if (showTopBar) {
+                Spacer(modifier = Modifier.height(24.dp))
             }
         }
 
-        // ── Floating Dragged Action Overlay ───────────────────
+        if (showTopBar) {
+            OneUiTopEdgeVeil(hazeState, Modifier.align(Alignment.TopCenter))
+            OneUiBottomEdgeVeil(hazeState, Modifier.align(Alignment.BottomCenter), height = 48.dp)
+        }
+
+        // ── Floating Dragged Action Overlay ──────────────────────────────────
         if (dragDropState.isDragging && dragDropState.draggedId != null) {
             val draggedId = dragDropState.draggedId!!
             val (iconRes, labelRes) = if (selectedTarget == ToolbarCustomizationTarget.VIEWER) {
@@ -687,18 +568,16 @@ fun CustomizeToolbarsScreen(
 
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                shadowElevation = 12.dp,
-                tonalElevation = 6.dp,
-                border = androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                color = c.accent,
+                contentColor = OneUiGray.G01,
+                shadowElevation = OneUiDimens.ElevationLg,
                 modifier = Modifier
                     .zIndex(999f)
                     .graphicsLayer {
                         translationX = pointer.x - rootBoxTopLeft.x - iconRadiusPx
                         translationY = pointer.y - rootBoxTopLeft.y - iconRadiusPx
-                        scaleX = 1.15f
-                        scaleY = 1.15f
+                        scaleX = 1.12f
+                        scaleY = 1.12f
                     }
                     .size(56.dp)
             ) {
@@ -709,7 +588,7 @@ fun CustomizeToolbarsScreen(
                     Icon(
                         imageVector = ImageVector.vectorResource(iconRes),
                         contentDescription = stringResource(labelRes),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        tint = Color.White,
                         modifier = Modifier.size(26.dp)
                     )
                 }
@@ -717,4 +596,3 @@ fun CustomizeToolbarsScreen(
         }
     }
 }
-

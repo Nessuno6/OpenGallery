@@ -1,5 +1,4 @@
 @file:OptIn(
-    ExperimentalMaterial3ExpressiveApi::class,
     ExperimentalSharedTransitionApi::class,
     androidx.compose.foundation.ExperimentalFoundationApi::class,
     androidx.compose.material3.ExperimentalMaterial3Api::class
@@ -10,102 +9,80 @@ package com.inferno.gallery.ui
 import android.net.Uri
 import android.text.format.Formatter
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import com.inferno.gallery.data.BucketNames
-import androidx.compose.animation.AnimatedVisibility
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.composed
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedback
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.annotation.DrawableRes
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import com.inferno.gallery.data.AlbumLayoutMode
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.collectAsState
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -120,26 +97,39 @@ import coil3.request.crossfade
 import coil3.size.Precision
 import coil3.size.Size
 import com.inferno.gallery.R
-import com.inferno.gallery.ui.theme.IconSizeTokens
-import com.inferno.gallery.ui.theme.MotionTokens
-import com.inferno.gallery.ui.theme.ShapeExtraLarge
-import com.inferno.gallery.ui.theme.ShapeFull
-import com.inferno.gallery.ui.theme.ShapeLarge
-import com.inferno.gallery.ui.theme.ShapeLargeIncreased
-import com.inferno.gallery.ui.theme.ShapeMedium
-import com.inferno.gallery.ui.theme.ShapeSmall
-import com.inferno.gallery.ui.theme.SpacingTokens
-import com.inferno.gallery.ui.theme.AlbumShapes
+import com.inferno.gallery.data.AlbumLayoutMode
+import com.inferno.gallery.data.BucketNames
 import com.inferno.gallery.ui.components.AlbumShapePickerSheet
-import androidx.compose.runtime.rememberCoroutineScope
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiCapsuleButton
+import com.inferno.gallery.ui.oneui.OneUiDialog
+import com.inferno.gallery.ui.oneui.OneUiDimens
+import com.inferno.gallery.ui.oneui.OneUiDuration
+import com.inferno.gallery.ui.oneui.OneUiEasing
+import com.inferno.gallery.ui.oneui.OneUiGray
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.OneUiMenuItem
+import com.inferno.gallery.ui.oneui.OneUiPopupMenu
+import com.inferno.gallery.ui.oneui.OneUiShapes
+import com.inferno.gallery.ui.oneui.OneUiTextButton
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.recoilClickable
+import com.inferno.gallery.ui.oneui.rememberRecoilScale
+import com.inferno.gallery.ui.theme.AlbumShapes
+import com.inferno.gallery.ui.theme.MotionTokens
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import com.inferno.gallery.ui.utils.pressScale
-import com.inferno.gallery.ui.components.PinnedQuadCover
-import com.inferno.gallery.ui.theme.photonColors
 import java.text.NumberFormat
 import java.util.Locale
 
-@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3ExpressiveApi::class)
+/**
+ * Samsung One UI 9 Albums Screen (measured against Galaxy S25 Ultra & Galaxy Tab):
+ * - 3 columns on compact phone (10dp margin, 10dp gutter), 5-6 columns on tablet (>=600dp / >=840dp).
+ * - Portrait 5:6 flat 26dp rounded album cards with bottom dark gradient scrim & centered title/count.
+ * - Samsung Gallery smart stacked-thumb neutral cards for Recent & Favourites.
+ * - Essential albums & My albums section headers with accent-blue "View all" text buttons.
+ * - Drives viewModel.setTopBarCollapsed(isScrolled) so MainAppLayout docks top actions into glass pill.
+ */
 @Composable
 fun AlbumsScreen(
     modifier: Modifier = Modifier,
@@ -165,6 +155,7 @@ fun AlbumsScreen(
     val albums by viewModel.allAlbums.collectAsState()
     val userPinnedAlbums by viewModel.userPinnedAlbums.collectAsState()
     val userPinnedNames by viewModel.userPinnedFolderNames.collectAsState()
+    val favoriteMedia by viewModel.favoriteMedia.collectAsState()
     val albumSortOrder by viewModel.albumSortOrder.collectAsState()
     val albumLayoutMode by viewModel.albumLayoutMode.collectAsState()
     val showAlbumSize by viewModel.showAlbumSize.collectAsState()
@@ -177,20 +168,35 @@ fun AlbumsScreen(
     val resources = androidx.compose.ui.platform.LocalResources.current
     val haptic = LocalHapticFeedback.current
     val showEmptyAlbums by viewModel.showEmptyAlbums.collectAsState()
-    val screenWidthDp = com.inferno.gallery.ui.utils.rememberScreenWidthDp()
     val baseAlbumsGridCellsCount by viewModel.albumsGridCellsCount.collectAsState()
-    val albumsGridCellsCount = remember(baseAlbumsGridCellsCount, screenWidthDp) {
-        com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.adaptiveAlbumGridColumns(baseAlbumsGridCellsCount, screenWidthDp)
-    }
-    val albumColumnBoost = albumsGridCellsCount - baseAlbumsGridCellsCount
     val pinnedAlbumsStyle by viewModel.pinnedAlbumsStyle.collectAsState()
-    var isPinching by remember { mutableStateOf(false) }
     val livePinchScaleAnim = remember { Animatable(1f) }
     val pinchScaleScope = rememberCoroutineScope()
+    val c = OneUi.colors
+
+    // Smart system covers: Recent (All) & Favourites (Favorites)
+    val recentBucket = remember(albums) {
+        albums.firstOrNull { it.bucketName == "All" }
+    }
+    val favoritesBucket = remember(albums, favoriteMedia) {
+        albums.firstOrNull { it.bucketName == "Favorites" }
+            ?: if (favoriteMedia.isNotEmpty()) {
+                AlbumBucket(
+                    bucketName = "Favorites",
+                    coverUri = favoriteMedia.first().resolvedUri,
+                    itemCount = favoriteMedia.size,
+                    coverUris = favoriteMedia.take(3).map { it.resolvedUri }
+                )
+            } else null
+    }
 
     val unpinnedAlbums = remember(albums, userPinnedNames, showEmptyAlbums) {
         albums.filter {
-            it.bucketName != "Favorites" && it.bucketName != "Trash" && it.bucketName != "All" && it.bucketName !in userPinnedNames && (it.itemCount > 0 || showEmptyAlbums)
+            it.bucketName != "Favorites" &&
+                it.bucketName != "Trash" &&
+                it.bucketName != "All" &&
+                it.bucketName !in userPinnedNames &&
+                (it.itemCount > 0 || showEmptyAlbums)
         }
     }
 
@@ -198,11 +204,35 @@ fun AlbumsScreen(
         viewModel.setTopBarCollapsed(false)
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .background(c.background)
+    ) {
+        val isMedium = maxWidth >= 600.dp
+        val isExpanded = maxWidth >= 840.dp
+        val albumsGridCellsCount = remember(baseAlbumsGridCellsCount, isMedium, isExpanded) {
+            when {
+                isExpanded -> (baseAlbumsGridCellsCount + 3).coerceIn(5, 6)
+                isMedium -> (baseAlbumsGridCellsCount + 2).coerceIn(4, 5)
+                else -> baseAlbumsGridCellsCount.coerceIn(2, 4)
+            }
+        }
+        val albumColumnBoost = albumsGridCellsCount - baseAlbumsGridCellsCount
+        val sideMargin = if (isMedium) 16.dp else OneUiDimens.PageMargin
+        val gridGutter = 10.dp
+        val minBottomClear = if (isMedium) {
+            navBottom + 24.dp
+        } else {
+            navBottom + OneUiDimens.BottomNavHeight + OneUiDimens.BottomNavOffset + 16.dp
+        }
+        val effectiveBottomPadding = maxOf(contentPadding.calculateBottomPadding(), minBottomClear) + 16.dp
+
         key(albumLayoutMode, albumSortOrder) {
             val lazyGridState = rememberLazyGridState()
 
-            // Ensure clean top alignment when albums populate or if previously pushed up
             var initialTopResetDone by rememberSaveable { mutableStateOf(false) }
             LaunchedEffect(unpinnedAlbums.isNotEmpty()) {
                 if (unpinnedAlbums.isNotEmpty() && !initialTopResetDone) {
@@ -261,7 +291,6 @@ fun AlbumsScreen(
                             enabled = albumLayoutMode == AlbumLayoutMode.GRID,
                             haptic = haptic,
                             onPinchScaleChange = { scale ->
-                                isPinching = true
                                 pinchScaleScope.launch {
                                     livePinchScaleAnim.snapTo(scale.coerceIn(0.75f, 1.30f))
                                 }
@@ -270,12 +299,8 @@ fun AlbumsScreen(
                                 pinchScaleScope.launch {
                                     livePinchScaleAnim.animateTo(
                                         targetValue = 1f,
-                                        animationSpec = spring(
-                                            dampingRatio = 0.80f,
-                                            stiffness = Spring.StiffnessMediumLow
-                                        )
+                                        animationSpec = tween(OneUiDuration.RecoilRelease, easing = OneUiEasing.Default)
                                     )
-                                    isPinching = false
                                 }
                             }
                         )
@@ -284,23 +309,13 @@ fun AlbumsScreen(
                         columns = if (albumLayoutMode == AlbumLayoutMode.LIST) GridCells.Fixed(1) else GridCells.Fixed(albumsGridCellsCount),
                         state = lazyGridState,
                         contentPadding = PaddingValues(
-                            start = SpacingTokens.L,
-                            end = SpacingTokens.L,
-                            top = contentPadding.calculateTopPadding() + SpacingTokens.M,
-                            bottom = contentPadding.calculateBottomPadding() + SpacingTokens.XXL
+                            start = sideMargin,
+                            end = sideMargin,
+                            top = contentPadding.calculateTopPadding() + 4.dp,
+                            bottom = effectiveBottomPadding
                         ),
-                        verticalArrangement = if (albumLayoutMode == AlbumLayoutMode.LIST) {
-                            Arrangement.spacedBy(SpacingTokens.S)
-                        } else if (screenWidthDp >= 600) {
-                            Arrangement.spacedBy(18.dp)
-                        } else {
-                            Arrangement.spacedBy(SpacingTokens.L)
-                        },
-                        horizontalArrangement = Arrangement.spacedBy(
-                            if (screenWidthDp >= 600) SpacingTokens.M
-                            else if (albumsGridCellsCount >= 4) SpacingTokens.S
-                            else SpacingTokens.M
-                        ),
+                        verticalArrangement = Arrangement.spacedBy(if (albumLayoutMode == AlbumLayoutMode.LIST) 8.dp else gridGutter),
+                        horizontalArrangement = Arrangement.spacedBy(gridGutter),
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
@@ -310,199 +325,242 @@ fun AlbumsScreen(
                                 }
                             }
                     ) {
+                        // ── Essential albums header (Recent, Favourites, Pinned) ──
+                        val hasEssentialSmart = recentBucket != null || favoritesBucket != null
+                        if (hasEssentialSmart || userPinnedAlbums.isNotEmpty()) {
+                            item(key = "section_essential_header", span = { GridItemSpan(maxLineSpan) }) {
+                                AlbumsSectionHeaderRow(
+                                    title = "Essential albums",
+                                    actionLabel = stringResource(R.string.action_show_all),
+                                    onActionClick = onNavigateToAllAlbums
+                                )
+                            }
+                        }
 
-                if (userPinnedAlbums.isNotEmpty()) {
-                    item(key = "section_pinned_shelf", span = { GridItemSpan(maxLineSpan) }) {
-                        PinnedAlbumsShelf(
-                            pinnedAlbums = userPinnedAlbums,
-                            customShapes = customShapes,
-                            customCovers = customCovers,
-                            showAlbumSize = showAlbumSize,
-                            gridCellsCount = albumsGridCellsCount,
-                            style = pinnedAlbumsStyle,
-                            onAlbumClick = onAlbumClick,
-                            onSeeAllClick = onNavigateToPinnedAlbums,
-                            onTogglePin = { bucketName ->
-                                viewModel.togglePinAlbum(bucketName) { success ->
-                                    if (!success) {
-                                        Toast.makeText(context, resources.getString(R.string.toast_max_pinned_albums), Toast.LENGTH_SHORT).show()
+                        // Stacked-thumb smart cards for Recent & Favourites (matching phone_albums.png)
+                        if (albumLayoutMode == AlbumLayoutMode.GRID && hasEssentialSmart) {
+                            if (recentBucket != null) {
+                                item(key = "smart_recent", contentType = "smart_album_card") {
+                                    val recentThumbs = remember(recentBucket, unpinnedAlbums) {
+                                        val uris = mutableListOf<Uri>()
+                                        if (recentBucket.coverUris.isNotEmpty()) {
+                                            uris.addAll(recentBucket.coverUris.take(3))
+                                        } else {
+                                            if (recentBucket.coverUri != Uri.EMPTY) uris.add(recentBucket.coverUri)
+                                            unpinnedAlbums.take(2).forEach { b ->
+                                                if (b.coverUri != Uri.EMPTY) uris.add(b.coverUri)
+                                            }
+                                        }
+                                        uris.distinct().take(3)
                                     }
+                                    SmartStackedAlbumCard(
+                                        title = stringResource(R.string.cd_recent),
+                                        count = recentBucket.itemCount,
+                                        thumbs = recentThumbs,
+                                        fallbackIconRes = OneUiIcons.Pictures,
+                                        onClick = { onAlbumClick("All") }
+                                    )
                                 }
-                            },
-                            onChangeCover = { bucketName -> onChangeCover(bucketName) },
-                            onDeleteCover = { bucketName -> onDeleteCover(bucketName) },
-                            onChangeShape = { bucket -> shapePickerBucket = bucket },
-                            onResetShape = { bucketName -> viewModel.removeAlbumCustomShape(bucketName) },
-                            onRename = { bucketName -> albumToRename = bucketName },
-                            onDelete = { bucket -> albumToDelete = bucket },
-                            onHideAlbum = { bucketName ->
-                                viewModel.toggleExcludedFolder(bucketName)
-                                Toast.makeText(context, resources.getString(R.string.toast_album_hidden, bucketName), Toast.LENGTH_SHORT).show()
                             }
-                        )
-                    }
-
-                    item(key = "section_all_albums_header", span = { GridItemSpan(maxLineSpan) }) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = SpacingTokens.S, bottom = SpacingTokens.XS),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = stringResource(R.string.section_albums),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            val formattedAlbumCount = remember(unpinnedAlbums.size) {
-                                NumberFormat.getInstance(Locale.getDefault()).format(unpinnedAlbums.size)
-                            }
-                            val countText = if (unpinnedAlbums.size == 1) {
-                                stringResource(R.string.album_count_one)
-                            } else {
-                                stringResource(R.string.album_count_many_str, formattedAlbumCount)
-                            }
-                            Text(
-                                text = countText,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-
-                if (albumLayoutMode == AlbumLayoutMode.LIST) {
-                    items(
-                        items = unpinnedAlbums,
-                        key = { "album_${it.routeKey}_${it.directoryPath}" },
-                        contentType = { "album_list_row" }
-                    ) { bucket ->
-                        val screenRecName = stringResource(R.string.album_screen_recordings)
-                        val displayBucketName = when (bucket.bucketName) {
-                            "Screenrecordings", "Screenrecords", "ScreenRecord" -> screenRecName
-                            else -> bucket.bucketName
-                        }
-                        val isPinned = bucket.bucketName in userPinnedNames
-                        var showCardMenu by remember { mutableStateOf(false) }
-
-                        val albumShape = remember(customShapes, bucket.bucketName) {
-                            AlbumShapes.getShape(customShapes[bucket.bucketName])
-                        }
-
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            AlbumListRow(
-                                bucket = if (displayBucketName == bucket.bucketName) bucket else bucket.copy(bucketName = displayBucketName),
-                                showAlbumSize = showAlbumSize,
-                                customShape = albumShape,
-                                isPinned = isPinned,
-                                onClick = { onAlbumClick(bucket.routeKey) },
-                                onLongPress = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    showCardMenu = true
+                            if (favoritesBucket != null) {
+                                item(key = "smart_favorites", contentType = "smart_album_card") {
+                                    val favThumbs = remember(favoritesBucket, favoriteMedia) {
+                                        val fromFav = favoriteMedia.take(3).map { it.resolvedUri }
+                                        when {
+                                            fromFav.isNotEmpty() -> fromFav
+                                            favoritesBucket.coverUris.isNotEmpty() -> favoritesBucket.coverUris.take(3)
+                                            favoritesBucket.coverUri != Uri.EMPTY -> listOf(favoritesBucket.coverUri)
+                                            else -> emptyList()
+                                        }
+                                    }
+                                    SmartStackedAlbumCard(
+                                        title = stringResource(R.string.album_favorites),
+                                        count = favoritesBucket.itemCount,
+                                        thumbs = favThumbs,
+                                        fallbackIconRes = OneUiIcons.Favorite,
+                                        onClick = { onAlbumClick("Favorites") }
+                                    )
                                 }
-                            )
+                            }
+                        }
 
-                            // Context menu composed only when opened to avoid per-row overhead while scrolling
-                            if (showCardMenu) {
-                                AlbumDropdownMenu(
-                                    expanded = true,
-                                    onDismissRequest = { showCardMenu = false },
-                                    bucketName = bucket.bucketName,
-                                    isUserPinned = isPinned,
-                                    hasCustomCover = customCovers.containsKey(bucket.bucketName),
-                                    hasCustomShape = customShapes.containsKey(bucket.bucketName),
-                                    onTogglePin = {
-                                        viewModel.togglePinAlbum(bucket.bucketName) { success ->
+                        // Pinned albums shelf (when user has pinned folders)
+                        if (userPinnedAlbums.isNotEmpty()) {
+                            item(key = "section_pinned_shelf", span = { GridItemSpan(maxLineSpan) }) {
+                                PinnedAlbumsShelf(
+                                    pinnedAlbums = userPinnedAlbums,
+                                    customShapes = customShapes,
+                                    customCovers = customCovers,
+                                    showAlbumSize = showAlbumSize,
+                                    gridCellsCount = albumsGridCellsCount,
+                                    style = pinnedAlbumsStyle,
+                                    onAlbumClick = onAlbumClick,
+                                    onSeeAllClick = onNavigateToPinnedAlbums,
+                                    onTogglePin = { bucketName ->
+                                        viewModel.togglePinAlbum(bucketName) { success ->
                                             if (!success) {
                                                 Toast.makeText(context, resources.getString(R.string.toast_max_pinned_albums), Toast.LENGTH_SHORT).show()
                                             }
                                         }
                                     },
-                                    onChangeCover = { onChangeCover(bucket.bucketName) },
-                                    onDeleteCover = { onDeleteCover(bucket.bucketName) },
-                                    onChangeShape = { shapePickerBucket = bucket },
-                                    onResetShape = { viewModel.removeAlbumCustomShape(bucket.bucketName) },
-                                    onRename = { albumToRename = bucket.bucketName },
-                                    onDelete = { albumToDelete = bucket },
-                                    onHideAlbum = {
-                                        viewModel.toggleExcludedFolder(bucket.bucketName)
-                                        Toast.makeText(context, resources.getString(R.string.toast_album_hidden, bucket.bucketName), Toast.LENGTH_SHORT).show()
+                                    onChangeCover = { bucketName -> onChangeCover(bucketName) },
+                                    onDeleteCover = { bucketName -> onDeleteCover(bucketName) },
+                                    onChangeShape = { bucket -> shapePickerBucket = bucket },
+                                    onResetShape = { bucketName -> viewModel.removeAlbumCustomShape(bucketName) },
+                                    onRename = { bucketName -> albumToRename = bucketName },
+                                    onDelete = { bucket -> albumToDelete = bucket },
+                                    onHideAlbum = { bucketName ->
+                                        viewModel.toggleExcludedFolder(bucketName)
+                                        Toast.makeText(context, resources.getString(R.string.toast_album_hidden, bucketName), Toast.LENGTH_SHORT).show()
                                     }
                                 )
                             }
                         }
-                    }
-                } else {
-                    items(
-                        items = unpinnedAlbums,
-                        key = { "album_${it.routeKey}_${it.directoryPath}" },
-                        contentType = { "album_grid_card" }
-                    ) { bucket ->
-                        val screenRecName = stringResource(R.string.album_screen_recordings)
-                        val displayBucketName = when (bucket.bucketName) {
-                            "Screenrecordings", "Screenrecords", "ScreenRecord" -> screenRecName
-                            else -> bucket.bucketName
-                        }
-                        val isPinned = bucket.bucketName in userPinnedNames
-                        var showCardMenu by remember { mutableStateOf(false) }
 
-                        val albumShape = remember(customShapes, bucket.bucketName) {
-                            AlbumShapes.getShape(customShapes[bucket.bucketName])
-                        }
-
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            AlbumCard(
-                                sharedTransitionScope = sharedTransitionScope,
-                                animatedVisibilityScope = animatedVisibilityScope,
-                                bucket = if (displayBucketName == bucket.bucketName) bucket else bucket.copy(bucketName = displayBucketName),
-                                sharedKey = "album_container_${bucket.bucketName}",
-                                showAlbumSize = showAlbumSize && albumsGridCellsCount < 4,
-                                customShape = albumShape,
-                                isCompact = albumsGridCellsCount >= 3,
-                                isPinned = isPinned,
-                                onClick = { onAlbumClick(bucket.routeKey) },
-                                onLongPress = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    showCardMenu = true
+                        // ── My albums section header ──
+                        if (unpinnedAlbums.isNotEmpty()) {
+                            item(key = "section_my_albums_header", span = { GridItemSpan(maxLineSpan) }) {
+                                val formattedCount = remember(unpinnedAlbums.size) {
+                                    NumberFormat.getInstance(Locale.getDefault()).format(unpinnedAlbums.size)
                                 }
-                            )
-
-                            if (showCardMenu) {
-                                AlbumDropdownMenu(
-                                    expanded = true,
-                                    onDismissRequest = { showCardMenu = false },
-                                    bucketName = bucket.bucketName,
-                                    isUserPinned = isPinned,
-                                    hasCustomCover = customCovers.containsKey(bucket.bucketName),
-                                    hasCustomShape = customShapes.containsKey(bucket.bucketName),
-                                    onTogglePin = {
-                                        viewModel.togglePinAlbum(bucket.bucketName) { success ->
-                                            if (!success) {
-                                                Toast.makeText(context, resources.getString(R.string.toast_max_pinned_albums), Toast.LENGTH_SHORT).show()
-                                            }
-                                        }
-                                    },
-                                    onChangeCover = { onChangeCover(bucket.bucketName) },
-                                    onDeleteCover = { onDeleteCover(bucket.bucketName) },
-                                    onChangeShape = { shapePickerBucket = bucket },
-                                    onResetShape = { viewModel.removeAlbumCustomShape(bucket.bucketName) },
-                                    onRename = { albumToRename = bucket.bucketName },
-                                    onDelete = { albumToDelete = bucket },
-                                    onHideAlbum = {
-                                        viewModel.toggleExcludedFolder(bucket.bucketName)
-                                        Toast.makeText(context, resources.getString(R.string.toast_album_hidden, bucket.bucketName), Toast.LENGTH_SHORT).show()
-                                    }
+                                AlbumsSectionHeaderRow(
+                                    title = stringResource(R.string.section_albums),
+                                    subtitle = formattedCount,
+                                    actionLabel = if (!hasEssentialSmart && userPinnedAlbums.isEmpty()) stringResource(R.string.action_show_all) else null,
+                                    onActionClick = if (!hasEssentialSmart && userPinnedAlbums.isEmpty()) onNavigateToAllAlbums else null,
+                                    modifier = Modifier.padding(top = if (hasEssentialSmart || userPinnedAlbums.isNotEmpty()) 12.dp else 0.dp)
                                 )
+                            }
+                        }
+
+                        if (albumLayoutMode == AlbumLayoutMode.LIST) {
+                            items(
+                                items = unpinnedAlbums,
+                                key = { "album_${it.routeKey}_${it.directoryPath}" },
+                                contentType = { "album_list_row" }
+                            ) { bucket ->
+                                val screenRecName = stringResource(R.string.album_screen_recordings)
+                                val displayBucketName = when (bucket.bucketName) {
+                                    "Screenrecordings", "Screenrecords", "ScreenRecord" -> screenRecName
+                                    else -> bucket.bucketName
+                                }
+                                val isPinned = bucket.bucketName in userPinnedNames
+                                var showCardMenu by remember { mutableStateOf(false) }
+                                val albumShape = remember(customShapes, bucket.bucketName) {
+                                    AlbumShapes.getShape(customShapes[bucket.bucketName])
+                                }
+
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    AlbumListRow(
+                                        bucket = if (displayBucketName == bucket.bucketName) bucket else bucket.copy(bucketName = displayBucketName),
+                                        showAlbumSize = showAlbumSize,
+                                        customShape = albumShape,
+                                        isPinned = isPinned,
+                                        onClick = { onAlbumClick(bucket.routeKey) },
+                                        onLongPress = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            showCardMenu = true
+                                        }
+                                    )
+
+                                    if (showCardMenu) {
+                                        AlbumDropdownMenu(
+                                            expanded = true,
+                                            onDismissRequest = { showCardMenu = false },
+                                            bucketName = bucket.bucketName,
+                                            isUserPinned = isPinned,
+                                            hasCustomCover = customCovers.containsKey(bucket.bucketName),
+                                            hasCustomShape = customShapes.containsKey(bucket.bucketName),
+                                            onTogglePin = {
+                                                viewModel.togglePinAlbum(bucket.bucketName) { success ->
+                                                    if (!success) {
+                                                        Toast.makeText(context, resources.getString(R.string.toast_max_pinned_albums), Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }
+                                            },
+                                            onChangeCover = { onChangeCover(bucket.bucketName) },
+                                            onDeleteCover = { onDeleteCover(bucket.bucketName) },
+                                            onChangeShape = { shapePickerBucket = bucket },
+                                            onResetShape = { viewModel.removeAlbumCustomShape(bucket.bucketName) },
+                                            onRename = { albumToRename = bucket.bucketName },
+                                            onDelete = { albumToDelete = bucket },
+                                            onHideAlbum = {
+                                                viewModel.toggleExcludedFolder(bucket.bucketName)
+                                                Toast.makeText(context, resources.getString(R.string.toast_album_hidden, bucket.bucketName), Toast.LENGTH_SHORT).show()
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            items(
+                                items = unpinnedAlbums,
+                                key = { "album_${it.routeKey}_${it.directoryPath}" },
+                                contentType = { "album_grid_card" }
+                            ) { bucket ->
+                                val screenRecName = stringResource(R.string.album_screen_recordings)
+                                val displayBucketName = when (bucket.bucketName) {
+                                    "Screenrecordings", "Screenrecords", "ScreenRecord" -> screenRecName
+                                    else -> bucket.bucketName
+                                }
+                                val isPinned = bucket.bucketName in userPinnedNames
+                                var showCardMenu by remember { mutableStateOf(false) }
+                                val albumShape = remember(customShapes, bucket.bucketName) {
+                                    AlbumShapes.getShape(customShapes[bucket.bucketName])
+                                }
+
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    AlbumCard(
+                                        sharedTransitionScope = sharedTransitionScope,
+                                        animatedVisibilityScope = animatedVisibilityScope,
+                                        bucket = if (displayBucketName == bucket.bucketName) bucket else bucket.copy(bucketName = displayBucketName),
+                                        sharedKey = "album_container_${bucket.bucketName}",
+                                        showAlbumSize = showAlbumSize && albumsGridCellsCount < 4,
+                                        customShape = albumShape,
+                                        isCompact = albumsGridCellsCount >= 3,
+                                        isPinned = isPinned,
+                                        onClick = { onAlbumClick(bucket.routeKey) },
+                                        onLongPress = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            showCardMenu = true
+                                        }
+                                    )
+
+                                    if (showCardMenu) {
+                                        AlbumDropdownMenu(
+                                            expanded = true,
+                                            onDismissRequest = { showCardMenu = false },
+                                            bucketName = bucket.bucketName,
+                                            isUserPinned = isPinned,
+                                            hasCustomCover = customCovers.containsKey(bucket.bucketName),
+                                            hasCustomShape = customShapes.containsKey(bucket.bucketName),
+                                            onTogglePin = {
+                                                viewModel.togglePinAlbum(bucket.bucketName) { success ->
+                                                    if (!success) {
+                                                        Toast.makeText(context, resources.getString(R.string.toast_max_pinned_albums), Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }
+                                            },
+                                            onChangeCover = { onChangeCover(bucket.bucketName) },
+                                            onDeleteCover = { onDeleteCover(bucket.bucketName) },
+                                            onChangeShape = { shapePickerBucket = bucket },
+                                            onResetShape = { viewModel.removeAlbumCustomShape(bucket.bucketName) },
+                                            onRename = { albumToRename = bucket.bucketName },
+                                            onDelete = { albumToDelete = bucket },
+                                            onHideAlbum = {
+                                                viewModel.toggleExcludedFolder(bucket.bucketName)
+                                                Toast.makeText(context, resources.getString(R.string.toast_album_hidden, bucket.bucketName), Toast.LENGTH_SHORT).show()
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
-
         }
     }
-}
 
     val pickerBucket = shapePickerBucket
     if (pickerBucket != null) {
@@ -542,9 +600,187 @@ fun AlbumsScreen(
         )
     }
 }
+
+// ── One UI Albums Section Header Row ─────────────────────────────────────────
+
+@Composable
+private fun AlbumsSectionHeaderRow(
+    title: String,
+    subtitle: String? = null,
+    actionLabel: String? = null,
+    onActionClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val c = OneUi.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                text = title,
+                style = OneUi.type.sectionHeader,
+                color = c.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = OneUi.type.listSecondary,
+                    color = c.onSurfaceVariant
+                )
+            }
+        }
+        if (actionLabel != null && onActionClick != null) {
+            OneUiTextButton(
+                text = actionLabel,
+                onClick = onActionClick
+            )
+        }
+    }
 }
 
-// ── Utility Hub Data Item ──
+// ── Samsung Gallery Smart Stacked-Thumb Card (Recent & Favourites) ───────────
+
+@Composable
+private fun SmartStackedAlbumCard(
+    title: String,
+    count: Int,
+    thumbs: List<Uri>,
+    @DrawableRes fallbackIconRes: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val c = OneUi.colors
+    val cardBg = if (c.isDark) OneUiGray.G90 else OneUiGray.G15
+    val backLayerBg = if (c.isDark) OneUiGray.G80 else OneUiGray.G20
+    val midLayerBg = if (c.isDark) OneUiGray.G70 else OneUiGray.G30
+    val formattedCount = remember(count) {
+        NumberFormat.getInstance(Locale.getDefault()).format(count)
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(5f / 6f)
+            .clip(OneUiShapes.Card)
+            .background(cardBg)
+            .recoilClickable(RecoilKind.Card, OneUiShapes.Card, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 12.dp)
+    ) {
+        // Staggered 3-layer stacked thumbnail cluster in upper center
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 6.dp)
+                .fillMaxWidth(0.76f)
+                .aspectRatio(1f),
+            contentAlignment = Alignment.Center
+        ) {
+            // Backmost card
+            Box(
+                modifier = Modifier
+                    .fillMaxSize(0.78f)
+                    .offset(x = 8.dp, y = (-6).dp)
+                    .clip(OneUiShapes.Thumb)
+                    .background(backLayerBg)
+            )
+            // Middle card
+            Box(
+                modifier = Modifier
+                    .fillMaxSize(0.84f)
+                    .offset(x = 4.dp, y = (-2).dp)
+                    .clip(OneUiShapes.Thumb)
+                    .background(midLayerBg)
+            ) {
+                thumbs.getOrNull(1)?.let { secondUri ->
+                    AsyncImage(
+                        model = remember(secondUri) {
+                            ImageRequest.Builder(context)
+                                .data(secondUri)
+                                .size(220, 220)
+                                .precision(Precision.INEXACT)
+                                .crossfade(false)
+                                .build()
+                        },
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+            // Front primary thumbnail
+            Box(
+                modifier = Modifier
+                    .fillMaxSize(0.86f)
+                    .offset(x = (-3).dp, y = 4.dp)
+                    .clip(OneUiShapes.Thumb)
+                    .background(c.surface),
+                contentAlignment = Alignment.Center
+            ) {
+                val primaryUri = thumbs.firstOrNull()
+                if (primaryUri != null && primaryUri != Uri.EMPTY) {
+                    AsyncImage(
+                        model = remember(primaryUri) {
+                            ImageRequest.Builder(context)
+                                .data(primaryUri)
+                                .size(280, 280)
+                                .precision(Precision.INEXACT)
+                                .crossfade(false)
+                                .build()
+                        },
+                        contentDescription = title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(fallbackIconRes), // ONEUI-FALLBACK: smart_album_icon
+                        contentDescription = title,
+                        tint = c.accent,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
+        }
+
+        // Bottom centered title + count
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            Text(
+                text = title,
+                style = OneUi.type.body.copy(fontWeight = FontWeight.SemiBold),
+                color = c.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = formattedCount,
+                style = OneUi.type.caption,
+                color = c.onSurfaceVariant,
+                maxLines = 1,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+// ── Utility Hub Data Item (kept backward-compatible for callers) ─────────────
 
 data class UtilityItem(
     val title: String,
@@ -565,12 +801,12 @@ fun UtilityGrid(
     val rows = items.chunked(2)
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         rows.forEach { rowItems ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 rowItems.forEach { item ->
                     UtilityGridCard(
@@ -591,39 +827,30 @@ fun UtilityGridCard(
     item: UtilityItem,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        onClick = item.onClick,
+    val c = OneUi.colors
+    Row(
         modifier = modifier
             .height(56.dp)
-            .pressScale(pressedScale = 0.96f),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shadowElevation = 0.dp
+            .clip(OneUiShapes.TileSmall)
+            .background(c.surface)
+            .recoilClickable(RecoilKind.Card, OneUiShapes.TileSmall, onClick = item.onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = ImageVector.vectorResource(item.iconRes),
-                contentDescription = item.title,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(modifier = Modifier.width(14.dp))
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 14.sp
-                ),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        Icon(
+            imageVector = ImageVector.vectorResource(item.iconRes), // ONEUI-FALLBACK: utility_icon
+            contentDescription = item.title,
+            tint = item.iconTint ?: c.onSurfaceVariant,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = item.title,
+            style = OneUi.type.chip.copy(fontWeight = FontWeight.Medium),
+            color = c.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -633,72 +860,64 @@ fun TrashRow(
     onAlbumClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        onClick = { onAlbumClick("Trash") },
-        shape = ShapeLarge,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        shadowElevation = 0.dp,
+    val c = OneUi.colors
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .height(58.dp)
-            .pressScale(pressedScale = 0.98f)
+            .clip(OneUiShapes.Card)
+            .background(c.surface)
+            .recoilClickable(RecoilKind.Card, OneUiShapes.Card) { onAlbumClick("Trash") }
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(c.negative.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
         ) {
-            Surface(
-                modifier = Modifier.size(36.dp),
-                shape = ShapeFull,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
-                shadowElevation = 0.dp
-            ) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_delete),
-                        contentDescription = stringResource(R.string.album_trash),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                text = stringResource(R.string.album_trash),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.weight(1f)
-            )
-            if (trashCount > 0) {
-                Surface(
-                    shape = ShapeFull,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                ) {
-                    Text(
-                        text = "$trashCount",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-            }
             Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_chevron_right),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.6f),
-                modifier = Modifier.size(IconSizeTokens.M)
+                painter = OneUiIcons.painter(OneUiIcons.Delete),
+                contentDescription = stringResource(R.string.album_trash),
+                tint = c.negative,
+                modifier = Modifier.size(18.dp)
             )
         }
+        Spacer(modifier = Modifier.width(14.dp))
+        Text(
+            text = stringResource(R.string.album_trash),
+            style = OneUi.type.listPrimary.copy(fontWeight = FontWeight.Medium),
+            color = c.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        if (trashCount > 0) {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(c.surfaceContainer)
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = "$trashCount",
+                    style = OneUi.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                    color = c.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+        }
+        Icon(
+            painter = OneUiIcons.painter(OneUiIcons.ChevronRight),
+            contentDescription = null,
+            tint = c.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 
-// ── Shared M3 Expressive Album Card (28dp Squircle, Single Thumbnail) ──
+// ── One UI 9 Portrait 5:6 Rounded Album Card ─────────────────────────────────
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun AlbumCard(
     sharedTransitionScope: SharedTransitionScope? = null,
@@ -714,24 +933,22 @@ fun AlbumCard(
     onLongPress: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
-    val cardShape = if (isCompact) ShapeLarge else ShapeLargeIncreased
-    val defaultCoverShape = if (isCompact) ShapeSmall else ShapeMedium
-    val tileShape = customShape ?: defaultCoverShape
+    val c = OneUi.colors
+    val cardShape = customShape ?: OneUiShapes.Card
 
     var loadFailed by remember(bucket.coverUri) { mutableStateOf(false) }
-
     val effectiveUri = if (loadFailed && bucket.defaultCoverUri != Uri.EMPTY) {
         bucket.defaultCoverUri
     } else {
         bucket.coverUri
     }
 
-    val targetPx = if (isCompact) 384 else 576
+    val targetPx = if (isCompact) 420 else 600
     val request = remember<ImageRequest>(effectiveUri, targetPx) {
         val cacheKey = "album_card_${effectiveUri}@$targetPx"
         ImageRequest.Builder(context)
             .data(effectiveUri)
-            .size(Size(targetPx, targetPx))
+            .size(Size(targetPx, (targetPx * 1.2f).toInt()))
             .precision(Precision.INEXACT)
             .memoryCacheKey(cacheKey)
             .diskCacheKey(cacheKey)
@@ -747,10 +964,10 @@ fun AlbumCard(
             Modifier.sharedBounds(
                 sharedContentState = rememberSharedContentState(key = resolvedSharedKey),
                 animatedVisibilityScope = animatedVisibilityScope,
-                enter = fadeIn(MotionTokens.fastEffectsSpec()),
-                exit = fadeOut(MotionTokens.fastEffectsSpec()),
+                enter = androidx.compose.animation.fadeIn(MotionTokens.fastEffectsSpec()),
+                exit = androidx.compose.animation.fadeOut(MotionTokens.fastEffectsSpec()),
                 resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    contentScale = ContentScale.Crop,
                     alignment = Alignment.TopCenter
                 ),
                 clipInOverlayDuringTransition = OverlayClip(cardShape),
@@ -761,161 +978,176 @@ fun AlbumCard(
         Modifier
     }
 
-    // Outer Card Container (Enclosed card — clean tonal, single clip via Surface)
-    Surface(
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val recoilScale = rememberRecoilScale(pressed = isPressed, kind = RecoilKind.Card)
+
+    val formattedCount = remember(bucket.itemCount) {
+        NumberFormat.getInstance(Locale.getDefault()).format(bucket.itemCount)
+    }
+    val isCameraBucket = bucket.bucketName.equals("Camera", ignoreCase = true)
+
+    Box(
         modifier = modifier
             .then(albumSharedModifier)
             .fillMaxWidth()
+            .aspectRatio(5f / 6f)
+            .graphicsLayer {
+                scaleX = recoilScale
+                scaleY = recoilScale
+            }
+            .clip(cardShape)
+            .background(c.surfaceContainer)
             .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
                 onClick = onClick,
                 onLongClick = onLongPress
-            ),
-        shape = cardShape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shadowElevation = 0.dp
+            )
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = if (isCompact) 6.dp else 8.dp,
-                    top = if (isCompact) 6.dp else 8.dp,
-                    end = if (isCompact) 6.dp else 8.dp,
-                    bottom = if (isCompact) 8.dp else 10.dp
-                ),
-            horizontalAlignment = Alignment.Start
-        ) {
-            // Inner Media Thumbnail Container (Surface already clips to tileShape — avoid redundant path clips)
-            Surface(
+        if (effectiveUri == Uri.EMPTY) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f),
-                shape = tileShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shadowElevation = 0.dp
+                    .fillMaxSize()
+                    .background(c.surface),
+                contentAlignment = Alignment.Center
             ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    if (effectiveUri == Uri.EMPTY) {
-                        val icon = if (bucket.bucketName == "Favorites") {
-                            ImageVector.vectorResource(R.drawable.ic_ms_favorite)
-                        } else {
-                            ImageVector.vectorResource(R.drawable.ic_ms_photo_album)
-                        }
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            Surface(
-                                shape = ShapeFull,
-                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                modifier = Modifier.size(if (isCompact) 32.dp else 40.dp),
-                                shadowElevation = 0.dp
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = icon,
-                                        contentDescription = bucket.bucketName,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(if (isCompact) IconSizeTokens.S else IconSizeTokens.M)
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        AsyncImage(
-                            model = request,
-                            contentDescription = bucket.bucketName,
-                            contentScale = ContentScale.Crop,
-                            onError = {
-                                if (!loadFailed && bucket.defaultCoverUri != Uri.EMPTY && bucket.defaultCoverUri != bucket.coverUri) {
-                                    loadFailed = true
-                                }
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                Box(
+                    modifier = Modifier
+                        .padding(bottom = 24.dp)
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(c.surfaceContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = OneUiIcons.painter(
+                            if (bucket.bucketName == "Favorites") OneUiIcons.Favorite else OneUiIcons.Albums
+                        ),
+                        contentDescription = bucket.bucketName,
+                        tint = c.accent,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
-
-            Spacer(modifier = Modifier.height(SpacingTokens.XS))
-
-            // Title (Outfit Bold / SemiBold)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+        } else {
+            AsyncImage(
+                model = request,
+                contentDescription = bucket.bucketName,
+                contentScale = ContentScale.Crop,
+                onError = {
+                    if (!loadFailed && bucket.defaultCoverUri != Uri.EMPTY && bucket.defaultCoverUri != bucket.coverUri) {
+                        loadFailed = true
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+            // Subtle bottom dark gradient scrim for crisp centered title & count
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 2.dp)
+                    .height(74.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.45f to Color.Black.copy(alpha = 0.34f),
+                            1.0f to Color.Black.copy(alpha = 0.72f)
+                        )
+                    )
+            )
+        }
+
+        // Top-right micro badges (Camera or Pin) matching phone_albums.png
+        if (isCameraBucket || isPinned) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.36f))
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = bucket.bucketName,
-                    style = if (isCompact) {
-                        MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
-                    } else {
-                        MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-                    },
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
+                if (isCameraBucket) {
+                    Icon(
+                        painter = OneUiIcons.painter(OneUiIcons.Camera),
+                        contentDescription = null,
+                        tint = OneUiGray.G01,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
                 if (isPinned) {
                     Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_pin),
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_pin), // ONEUI-FALLBACK: push_pin
                         contentDescription = stringResource(R.string.cd_pinned),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(IconSizeTokens.S)
-                    )
-                }
-            }
-
-            // Metadata: Count and Size (Plus Jakarta Sans)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.dp)
-            ) {
-                val countText = if (bucket.itemCount == 1) {
-                    stringResource(R.string.media_count_single, 1)
-                } else {
-                    stringResource(R.string.media_count_multiple, bucket.itemCount)
-                }
-                val metadataLine = if (!bucket.parentLabel.isNullOrBlank()) {
-                    "${bucket.parentLabel} • $countText"
-                } else {
-                    countText
-                }
-
-                Text(
-                    text = metadataLine,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-
-                if (!isCompact && showAlbumSize && bucket.totalSizeBytes > 0) {
-                    Text(
-                        text = "•",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                    )
-                    Text(
-                        text = Formatter.formatShortFileSize(context, bucket.totalSizeBytes),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                        maxLines = 1
+                        tint = OneUiGray.G01,
+                        modifier = Modifier.size(12.dp)
                     )
                 }
             }
         }
+
+        // Centered title + count inside bottom of card
+        val hasPhoto = effectiveUri != Uri.EMPTY
+        val titleColor = if (hasPhoto) OneUiGray.G01 else c.onSurface
+        val countColor = if (hasPhoto) OneUiGray.G01.copy(alpha = 0.82f) else c.onSurfaceVariant
+
+        val countLine = buildString {
+            if (!bucket.parentLabel.isNullOrBlank()) {
+                append(bucket.parentLabel)
+                append(" · ")
+            }
+            append(formattedCount)
+            if (!isCompact && showAlbumSize && bucket.totalSizeBytes > 0L) {
+                append(" · ")
+                append(Formatter.formatShortFileSize(context, bucket.totalSizeBytes))
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            Text(
+                text = bucket.bucketName,
+                style = OneUi.type.body.copy(
+                    fontSize = if (isCompact) 14.sp else 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 18.sp
+                ),
+                color = titleColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = countLine,
+                style = OneUi.type.caption.copy(fontSize = 11.5.sp),
+                color = countColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+        }
+
+        // Pressed dark/light overlay matching One UI recoil
+        if (isPressed) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(c.pressed)
+            )
+        }
     }
 }
 
-// ── Shared M3 Expressive Album List Row (Full-width list item) ──
+// ── One UI 9 Flat Album List Row (26dp card, 12dp thumb, RecoilKind.List) ────
 
 @Composable
 fun AlbumListRow(
@@ -928,10 +1160,10 @@ fun AlbumListRow(
     onLongPress: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
-    val tileShape = if (customShape == null || customShape == ShapeLarge) ShapeMedium else customShape
+    val c = OneUi.colors
+    val tileShape = customShape ?: OneUiShapes.Thumb
 
     var loadFailed by remember(bucket.coverUri) { mutableStateOf(false) }
-
     val effectiveUri = if (loadFailed && bucket.defaultCoverUri != Uri.EMPTY) {
         bucket.defaultCoverUri
     } else {
@@ -952,129 +1184,115 @@ fun AlbumListRow(
             .build()
     }
 
-    Surface(
-        shape = ShapeLarge,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shadowElevation = 0.dp,
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val recoilScale = rememberRecoilScale(pressed = isPressed, kind = RecoilKind.List)
+
+    Row(
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = recoilScale
+                scaleY = recoilScale
+            }
+            .clip(OneUiShapes.Card)
+            .background(if (isPressed) c.surfaceContainer else c.surface)
             .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
                 onClick = onClick,
                 onLongClick = onLongPress
             )
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(SpacingTokens.S),
-            verticalAlignment = Alignment.CenterVertically
+                .size(54.dp)
+                .clip(tileShape)
+                .background(c.surfaceContainer),
+            contentAlignment = Alignment.Center
         ) {
-            // Leading square thumbnail (56x56dp)
-            Surface(
-                modifier = Modifier.size(56.dp),
-                shape = tileShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh
+            if (effectiveUri == Uri.EMPTY) {
+                Icon(
+                    painter = OneUiIcons.painter(
+                        if (bucket.bucketName == "Favorites") OneUiIcons.Favorite else OneUiIcons.Albums
+                    ),
+                    contentDescription = bucket.bucketName,
+                    tint = c.accent,
+                    modifier = Modifier.size(22.dp)
+                )
+            } else {
+                AsyncImage(
+                    model = request,
+                    contentDescription = bucket.bucketName,
+                    contentScale = ContentScale.Crop,
+                    onError = {
+                        if (!loadFailed && bucket.defaultCoverUri != Uri.EMPTY && bucket.defaultCoverUri != bucket.coverUri) {
+                            loadFailed = true
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(14.dp))
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                if (effectiveUri == Uri.EMPTY) {
-                    val icon = if (bucket.bucketName == "Favorites") {
-                        ImageVector.vectorResource(R.drawable.ic_ms_favorite)
-                    } else {
-                        ImageVector.vectorResource(R.drawable.ic_ms_photo_album)
-                    }
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = bucket.bucketName,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(IconSizeTokens.M)
-                        )
-                    }
-                } else {
-                    AsyncImage(
-                        model = request,
-                        contentDescription = bucket.bucketName,
-                        contentScale = ContentScale.Crop,
-                        onError = {
-                            if (!loadFailed && bucket.defaultCoverUri != Uri.EMPTY && bucket.defaultCoverUri != bucket.coverUri) {
-                                loadFailed = true
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize()
+                Text(
+                    text = bucket.bucketName,
+                    style = OneUi.type.listPrimary.copy(fontWeight = FontWeight.SemiBold),
+                    color = c.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (isPinned) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_pin), // ONEUI-FALLBACK: push_pin
+                        contentDescription = stringResource(R.string.cd_pinned),
+                        tint = c.accent,
+                        modifier = Modifier.size(14.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.width(SpacingTokens.M))
-
-            // Metadata text column
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.Center
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(SpacingTokens.XS)
-                ) {
-                    Text(
-                        text = bucket.bucketName,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (isPinned) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_pin),
-                            contentDescription = stringResource(R.string.cd_pinned),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(IconSizeTokens.S)
-                        )
-                    }
+            val countText = if (bucket.itemCount == 1) {
+                stringResource(R.string.media_count_single, 1)
+            } else {
+                stringResource(R.string.media_count_multiple, bucket.itemCount)
+            }
+            val metaLine = buildString {
+                if (!bucket.parentLabel.isNullOrBlank()) {
+                    append(bucket.parentLabel)
+                    append(" · ")
                 }
-
-                Spacer(modifier = Modifier.height(2.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(SpacingTokens.XS)
-                ) {
-                    val countText = if (bucket.itemCount == 1) {
-                        stringResource(R.string.media_count_single, 1)
-                    } else {
-                        stringResource(R.string.media_count_multiple, bucket.itemCount)
-                    }
-                    val metadataLine = if (!bucket.parentLabel.isNullOrBlank()) {
-                        "${bucket.parentLabel} • $countText"
-                    } else {
-                        countText
-                    }
-                    Text(
-                        text = metadataLine,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
-                    )
-
-                    if (showAlbumSize && bucket.totalSizeBytes > 0) {
-                        Text(
-                            text = "•",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                        )
-                        Text(
-                            text = Formatter.formatShortFileSize(context, bucket.totalSizeBytes),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
-                        )
-                    }
+                append(countText)
+                if (showAlbumSize && bucket.totalSizeBytes > 0L) {
+                    append(" · ")
+                    append(Formatter.formatShortFileSize(context, bucket.totalSizeBytes))
                 }
             }
-
+            Text(
+                text = metaLine,
+                style = OneUi.type.listSecondary,
+                color = c.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
 
-// ── Pinned Albums 1-Tap Horizontal Shelf ─────────────────────────────────────
+// ── Pinned Albums Shelf (One UI 9 horizontal strip of 5:6 portrait cards) ────
 
 @Composable
 fun PinnedAlbumsShelf(
@@ -1096,22 +1314,21 @@ fun PinnedAlbumsShelf(
     onHideAlbum: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val c = OneUi.colors
     val cardWidth = when {
-        gridCellsCount <= 2 -> 160.dp
+        gridCellsCount <= 2 -> 148.dp
         gridCellsCount == 3 -> 116.dp
-        gridCellsCount == 4 -> 96.dp
-        else -> 88.dp
+        else -> 110.dp
     }
-
-    val shelfSpacing = if (gridCellsCount >= 4) SpacingTokens.S else SpacingTokens.M
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(SpacingTokens.S)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Shelf Header
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1120,334 +1337,134 @@ fun PinnedAlbumsShelf(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_pin),
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_pin), // ONEUI-FALLBACK: push_pin
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(IconSizeTokens.S)
+                    tint = c.accent,
+                    modifier = Modifier.size(16.dp)
                 )
                 Text(
                     text = stringResource(R.string.section_pinned),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = OneUi.type.sectionHeader,
+                    color = c.onSurface
                 )
             }
 
-            if (pinnedAlbums.size > 5) {
-                androidx.compose.material3.TextButton(
-                    onClick = onSeeAllClick,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.see_all_count, pinnedAlbums.size),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.width(2.dp))
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_chevron_right),
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
+            if (pinnedAlbums.size > 4) {
+                OneUiTextButton(
+                    text = stringResource(R.string.see_all_count, pinnedAlbums.size),
+                    onClick = onSeeAllClick
+                )
             } else {
-                val countText = if (pinnedAlbums.size == 1) {
-                    stringResource(R.string.album_count_one)
-                } else {
-                    stringResource(R.string.album_count_many, pinnedAlbums.size)
-                }
                 Text(
-                    text = countText,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "${pinnedAlbums.size}",
+                    style = OneUi.type.listSecondary,
+                    color = c.onSurfaceVariant
                 )
             }
         }
 
-        when (style) {
-            com.inferno.gallery.data.PinnedAlbumsStyle.PORTRAIT -> {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(SpacingTokens.S),
-                    contentPadding = PaddingValues(horizontal = 0.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    items(
-                        items = pinnedAlbums,
-                        key = { "shelf_portrait_${it.routeKey}_${it.directoryPath}" }
-                    ) { bucket ->
-                        PinnedAlbumOverlayCard(
+        if (style == com.inferno.gallery.data.PinnedAlbumsStyle.SPOTLIGHT) {
+            val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { pinnedAlbums.size })
+            val wideShelf = com.inferno.gallery.ui.utils.isWideScreen()
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                androidx.compose.foundation.pager.HorizontalPager(
+                    state = pagerState,
+                    pageSize = if (wideShelf) androidx.compose.foundation.pager.PageSize.Fixed(280.dp) else androidx.compose.foundation.pager.PageSize.Fill,
+                    contentPadding = PaddingValues(horizontal = if (wideShelf) 0.dp else 12.dp),
+                    pageSpacing = 10.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(188.dp)
+                ) { page ->
+                    val bucket = pinnedAlbums.getOrNull(page) ?: return@HorizontalPager
+                    var showCardMenu by remember { mutableStateOf(false) }
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        PinnedShelfCard(
                             bucket = bucket,
+                            customShape = AlbumShapes.getShape(customShapes[bucket.bucketName]),
                             showAlbumSize = showAlbumSize,
-                            customCovers = customCovers,
-                            customShapes = customShapes,
-                            isPortrait = true,
-                            onAlbumClick = onAlbumClick,
-                            onTogglePin = onTogglePin,
-                            onChangeCover = onChangeCover,
-                            onDeleteCover = onDeleteCover,
-                            onChangeShape = onChangeShape,
-                            onResetShape = onResetShape,
-                            onRename = onRename,
-                            onHideAlbum = onHideAlbum,
-                            modifier = Modifier
-                                .width(116.dp)
-                                .height(160.dp)
-                        )
-                    }
-                }
-            }
-
-            com.inferno.gallery.data.PinnedAlbumsStyle.SPOTLIGHT -> {
-                val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { pinnedAlbums.size })
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val wideShelf = com.inferno.gallery.ui.utils.isWideScreen()
-                    androidx.compose.foundation.pager.HorizontalPager(
-                        state = pagerState,
-                        pageSize = if (wideShelf) androidx.compose.foundation.pager.PageSize.Fixed(272.dp) else androidx.compose.foundation.pager.PageSize.Fill,
-                        contentPadding = PaddingValues(horizontal = 24.dp),
-                        pageSpacing = 12.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(188.dp)
-                    ) { page ->
-                        val bucket = pinnedAlbums.getOrNull(page) ?: return@HorizontalPager
-                        PinnedAlbumOverlayCard(
-                            bucket = bucket,
-                            showAlbumSize = showAlbumSize,
-                            customCovers = customCovers,
-                            customShapes = customShapes,
-                            isPortrait = false,
-                            onAlbumClick = onAlbumClick,
-                            onTogglePin = onTogglePin,
-                            onChangeCover = onChangeCover,
-                            onDeleteCover = onDeleteCover,
-                            onChangeShape = onChangeShape,
-                            onResetShape = onResetShape,
-                            onRename = onRename,
-                            onHideAlbum = onHideAlbum,
+                            cardWidth = 280.dp,
+                            gridCellsCount = 2,
+                            onClick = { onAlbumClick(bucket.bucketName) },
+                            onLongPress = { showCardMenu = true },
                             modifier = Modifier.fillMaxSize()
                         )
-                    }
-
-                    if (pinnedAlbums.size > 1) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            pinnedAlbums.forEachIndexed { index, _ ->
-                                val isSelected = pagerState.currentPage == index
-                                Surface(
-                                    shape = ShapeFull,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    tonalElevation = 0.dp,
-                                    shadowElevation = 0.dp,
-                                    modifier = Modifier
-                                        .padding(horizontal = 3.dp)
-                                        .size(width = if (isSelected) 18.dp else 6.dp, height = 6.dp)
-                                ) {}
-                            }
-                        }
-                    }
-                }
-            }
-
-            com.inferno.gallery.data.PinnedAlbumsStyle.DEFAULT -> {
-                // Horizontal Scrolling Shelf
-                LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(shelfSpacing),
-            contentPadding = PaddingValues(horizontal = 0.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            items(
-                items = pinnedAlbums,
-                key = { "shelf_pinned_${it.routeKey}_${it.directoryPath}" },
-                contentType = { "pinned_shelf_card" }
-            ) { bucket ->
-                val screenRecName = stringResource(R.string.album_screen_recordings)
-                val displayBucketName = when (bucket.bucketName) {
-                    "Screenrecordings", "Screenrecords", "ScreenRecord" -> screenRecName
-                    else -> bucket.bucketName
-                }
-                var showCardMenu by remember { mutableStateOf(false) }
-                val albumShape = remember(customShapes, bucket.bucketName) {
-                    AlbumShapes.getShape(customShapes[bucket.bucketName])
-                }
-
-                Box {
-                    PinnedShelfCard(
-                        bucket = if (displayBucketName == bucket.bucketName) bucket else bucket.copy(bucketName = displayBucketName),
-                        customShape = albumShape,
-                        showAlbumSize = showAlbumSize,
-                        cardWidth = cardWidth,
-                        gridCellsCount = gridCellsCount,
-                        onClick = { onAlbumClick(bucket.bucketName) },
-                        onLongPress = { showCardMenu = true }
-                    )
-
-                    if (showCardMenu) {
-                        AlbumDropdownMenu(
-                            expanded = true,
-                            onDismissRequest = { showCardMenu = false },
-                            bucketName = bucket.bucketName,
-                            isUserPinned = true,
-                            hasCustomCover = customCovers.containsKey(bucket.bucketName),
-                            hasCustomShape = customShapes.containsKey(bucket.bucketName),
-                            onTogglePin = { onTogglePin(bucket.bucketName) },
-                            onChangeCover = { onChangeCover(bucket.bucketName) },
-                            onDeleteCover = { onDeleteCover(bucket.bucketName) },
-                            onChangeShape = { onChangeShape(bucket) },
-                            onResetShape = { onResetShape(bucket.bucketName) },
-                            onRename = onRename?.let { cb -> { cb(bucket.bucketName) } },
-                            onDelete = onDelete?.let { cb -> { cb(bucket) } },
-                            onHideAlbum = onHideAlbum?.let { cb -> { cb(bucket.bucketName) } }
-                        )
-                    }
-                }
-            }
-        }
-        }
-        }
-    }
-}
-
-@Composable
-private fun PinnedAlbumOverlayCard(
-    bucket: AlbumBucket,
-    showAlbumSize: Boolean,
-    customCovers: Map<String, String>,
-    customShapes: Map<String, String>,
-    isPortrait: Boolean,
-    onAlbumClick: (String) -> Unit,
-    onTogglePin: (String) -> Unit,
-    onChangeCover: (String) -> Unit,
-    onDeleteCover: (String) -> Unit,
-    onChangeShape: (AlbumBucket) -> Unit,
-    onResetShape: (String) -> Unit,
-    onRename: ((String) -> Unit)?,
-    onDelete: ((AlbumBucket) -> Unit)? = null,
-    onHideAlbum: ((String) -> Unit)? = null,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    val resources = androidx.compose.ui.platform.LocalResources.current
-    val haptic = LocalHapticFeedback.current
-    var showCardMenu by remember { mutableStateOf(false) }
-
-    val displayBucketName = when (bucket.bucketName) {
-        "Screenrecordings", "Screenrecords", "ScreenRecord" -> stringResource(R.string.album_screen_recordings)
-        else -> bucket.bucketName
-    }
-
-    val cornerRadius = if (isPortrait) 22.dp else 26.dp
-    val imageRequest = remember<ImageRequest>(bucket.coverUri, isPortrait) {
-        ImageRequest.Builder(context)
-            .data(bucket.coverUri)
-            .size(if (isPortrait) 400 else 800, 600)
-            .crossfade(true)
-            .build()
-    }
-
-    Box(modifier = modifier) {
-        Surface(
-            shape = RoundedCornerShape(cornerRadius),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(cornerRadius))
-                .combinedClickable(
-                    onClick = { onAlbumClick(bucket.bucketName) },
-                    onLongClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        showCardMenu = true
-                    }
-                )
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                AsyncImage(
-                    model = imageRequest,
-                    contentDescription = displayBucketName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(if (isPortrait) 68.dp else 84.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            androidx.compose.ui.graphics.Brush.verticalGradient(
-                                colors = listOf(
-                                    androidx.compose.ui.graphics.Color.Transparent,
-                                    androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.75f)
-                                )
+                        if (showCardMenu) {
+                            AlbumDropdownMenu(
+                                expanded = true,
+                                onDismissRequest = { showCardMenu = false },
+                                bucketName = bucket.bucketName,
+                                isUserPinned = true,
+                                hasCustomCover = customCovers.containsKey(bucket.bucketName),
+                                hasCustomShape = customShapes.containsKey(bucket.bucketName),
+                                onTogglePin = { onTogglePin(bucket.bucketName) },
+                                onChangeCover = { onChangeCover(bucket.bucketName) },
+                                onDeleteCover = { onDeleteCover(bucket.bucketName) },
+                                onChangeShape = { onChangeShape(bucket) },
+                                onResetShape = { onResetShape(bucket.bucketName) },
+                                onRename = onRename?.let { cb -> { cb(bucket.bucketName) } },
+                                onDelete = onDelete?.let { cb -> { cb(bucket) } },
+                                onHideAlbum = onHideAlbum?.let { cb -> { cb(bucket.bucketName) } }
                             )
-                        )
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomStart)
-                        .padding(
-                            horizontal = if (isPortrait) 10.dp else 16.dp,
-                            vertical = if (isPortrait) 10.dp else 14.dp
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = displayBucketName,
-                        style = (if (isPortrait) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium)
-                            .copy(fontWeight = FontWeight.Bold),
-                        color = androidx.compose.ui.graphics.Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val itemText = if (bucket.itemCount == 1) {
-                        stringResource(R.string.media_count_single, 1)
-                    } else {
-                        stringResource(R.string.media_count_multiple, bucket.itemCount)
-                    }
-                    val subtitle = buildString {
-                        append(itemText)
-                        if (showAlbumSize && bucket.totalSizeBytes > 0L) {
-                            append(" • ")
-                            append(Formatter.formatShortFileSize(context, bucket.totalSizeBytes))
                         }
                     }
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                        color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                }
+            }
+        } else {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(
+                    items = pinnedAlbums,
+                    key = { "shelf_pinned_${it.routeKey}_${it.directoryPath}" },
+                    contentType = { "pinned_shelf_card" }
+                ) { bucket ->
+                    val screenRecName = stringResource(R.string.album_screen_recordings)
+                    val displayBucketName = when (bucket.bucketName) {
+                        "Screenrecordings", "Screenrecords", "ScreenRecord" -> screenRecName
+                        else -> bucket.bucketName
+                    }
+                    var showCardMenu by remember { mutableStateOf(false) }
+                    val albumShape = remember(customShapes, bucket.bucketName) {
+                        AlbumShapes.getShape(customShapes[bucket.bucketName])
+                    }
+
+                    Box {
+                        PinnedShelfCard(
+                            bucket = if (displayBucketName == bucket.bucketName) bucket else bucket.copy(bucketName = displayBucketName),
+                            customShape = albumShape,
+                            showAlbumSize = showAlbumSize,
+                            cardWidth = cardWidth,
+                            gridCellsCount = gridCellsCount,
+                            onClick = { onAlbumClick(bucket.bucketName) },
+                            onLongPress = { showCardMenu = true }
+                        )
+                        if (showCardMenu) {
+                            AlbumDropdownMenu(
+                                expanded = true,
+                                onDismissRequest = { showCardMenu = false },
+                                bucketName = bucket.bucketName,
+                                isUserPinned = true,
+                                hasCustomCover = customCovers.containsKey(bucket.bucketName),
+                                hasCustomShape = customShapes.containsKey(bucket.bucketName),
+                                onTogglePin = { onTogglePin(bucket.bucketName) },
+                                onChangeCover = { onChangeCover(bucket.bucketName) },
+                                onDeleteCover = { onDeleteCover(bucket.bucketName) },
+                                onChangeShape = { onChangeShape(bucket) },
+                                onResetShape = { onResetShape(bucket.bucketName) },
+                                onRename = onRename?.let { cb -> { cb(bucket.bucketName) } },
+                                onDelete = onDelete?.let { cb -> { cb(bucket) } },
+                                onHideAlbum = onHideAlbum?.let { cb -> { cb(bucket.bucketName) } }
+                            )
+                        }
+                    }
                 }
             }
         }
-
-        AlbumDropdownMenu(
-            expanded = showCardMenu,
-            onDismissRequest = { showCardMenu = false },
-            bucketName = bucket.bucketName,
-            isUserPinned = true,
-            hasCustomCover = customCovers.containsKey(bucket.bucketName),
-            hasCustomShape = customShapes.containsKey(bucket.bucketName),
-            onTogglePin = { onTogglePin(bucket.bucketName) },
-            onChangeCover = { onChangeCover(bucket.bucketName) },
-            onDeleteCover = { onDeleteCover(bucket.bucketName) },
-            onChangeShape = { onChangeShape(bucket) },
-            onResetShape = { onResetShape(bucket.bucketName) },
-            onRename = onRename?.let { cb -> { cb(bucket.bucketName) } },
-            onDelete = onDelete?.let { cb -> { cb(bucket) } },
-            onHideAlbum = onHideAlbum?.let { cb -> { cb(bucket.bucketName) } }
-        )
     }
 }
 
@@ -1462,158 +1479,23 @@ fun PinnedShelfCard(
     onClick: () -> Unit = {},
     onLongPress: (() -> Unit)? = null
 ) {
-    val context = LocalContext.current
-    val resources = androidx.compose.ui.platform.LocalResources.current
     val haptic = LocalHapticFeedback.current
-    val cardShape = if (gridCellsCount >= 4) ShapeLarge else ShapeLargeIncreased
-    val defaultCoverShape = ShapeMedium
-    val tileShape = customShape ?: defaultCoverShape
-    val isLarge = gridCellsCount == 2
-    val isCompact = gridCellsCount >= 4
-
-    var loadFailed by remember(bucket.coverUri) { mutableStateOf(false) }
-    val effectiveUri = if (loadFailed && bucket.defaultCoverUri != Uri.EMPTY) {
-        bucket.defaultCoverUri
-    } else {
-        bucket.coverUri
-    }
-
-    val targetPx = if (isCompact) 384 else 576
-    val request = remember<ImageRequest>(effectiveUri, targetPx) {
-        val cacheKey = "album_card_${effectiveUri}@$targetPx"
-        ImageRequest.Builder(context)
-            .data(effectiveUri)
-            .size(Size(targetPx, targetPx))
-            .precision(Precision.INEXACT)
-            .memoryCacheKey(cacheKey)
-            .diskCacheKey(cacheKey)
-            .crossfade(false)
-            .memoryCachePolicy(CachePolicy.ENABLED)
-            .diskCachePolicy(CachePolicy.ENABLED)
-            .build()
-    }
-
-    Surface(
-        modifier = modifier
-            .width(cardWidth)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onLongPress?.invoke()
-                }
-            ),
-        shape = cardShape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shadowElevation = 0.dp
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(7.dp),
-            horizontalAlignment = Alignment.Start
-        ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f),
-                shape = tileShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shadowElevation = 0.dp
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    if (effectiveUri == Uri.EMPTY) {
-                        val icon = if (bucket.bucketName == "Favorites") {
-                            ImageVector.vectorResource(R.drawable.ic_ms_favorite)
-                        } else {
-                            ImageVector.vectorResource(R.drawable.ic_ms_photo_album)
-                        }
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = bucket.bucketName,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(IconSizeTokens.M)
-                            )
-                        }
-                    } else {
-                        AsyncImage(
-                            model = request,
-                            contentDescription = bucket.bucketName,
-                            contentScale = ContentScale.Crop,
-                            onError = {
-                                if (!loadFailed && bucket.defaultCoverUri != Uri.EMPTY && bucket.defaultCoverUri != bucket.coverUri) {
-                                    loadFailed = true
-                                }
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-
-                    // Pinned icon badge in top-right of cover
-                    Surface(
-                        shape = ShapeFull,
-                        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.85f),
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(4.dp)
-                            .size(20.dp),
-                        shadowElevation = 1.dp
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_pin),
-                                contentDescription = stringResource(R.string.cd_pinned),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(11.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(SpacingTokens.XS))
-
-            // Album title
-            Text(
-                text = bucket.bucketName,
-                style = when {
-                    isLarge -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                    isCompact -> MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium, fontSize = 11.sp)
-                    else -> MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                },
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 2.dp)
-            )
-
-            // Item count
-            val countText = if (bucket.itemCount == 1) {
-                stringResource(R.string.media_count_single, 1)
-            } else {
-                stringResource(R.string.media_count_multiple, bucket.itemCount)
-            }
-            Text(
-                text = countText,
-                style = when {
-                    isLarge -> MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Normal, fontSize = 13.sp)
-                    isCompact -> MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal, fontSize = 10.sp)
-                    else -> MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal, fontSize = 11.sp)
-                },
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 2.dp)
-            )
-        }
-    }
+    AlbumCard(
+        bucket = bucket,
+        customShape = customShape,
+        showAlbumSize = showAlbumSize,
+        isCompact = gridCellsCount >= 3,
+        isPinned = true,
+        onClick = onClick,
+        onLongPress = {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            onLongPress?.invoke()
+        },
+        modifier = modifier.width(cardWidth)
+    )
 }
 
-// ── Reusable Album Context Menu ──
+// ── Reusable One UI 9 Album Context Menu (OneUiPopupMenu) ────────────────────
 
 @Composable
 fun AlbumDropdownMenu(
@@ -1632,153 +1514,83 @@ fun AlbumDropdownMenu(
     onDelete: (() -> Unit)? = null,
     onHideAlbum: (() -> Unit)? = null
 ) {
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismissRequest,
-        shape = ShapeExtraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-    ) {
+    val menuItems = buildList {
         if (bucketName != "All") {
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        stringResource(if (isUserPinned) R.string.action_unpin_album else R.string.action_pin_album),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(if (isUserPinned) R.drawable.ic_ms_pin_off else R.drawable.ic_ms_pin),
-                        contentDescription = null,
-                        modifier = Modifier.size(IconSizeTokens.M)
-                    )
-                },
-                onClick = {
-                    onDismissRequest()
-                    onTogglePin()
-                }
-            )
-        }
-        if (com.inferno.gallery.data.BucketNames.isRenameableAlbum(bucketName) && onRename != null) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.action_rename_album), style = MaterialTheme.typography.bodyMedium) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_edit),
-                        contentDescription = null,
-                        modifier = Modifier.size(IconSizeTokens.M)
-                    )
-                },
-                onClick = {
-                    onDismissRequest()
-                    onRename()
-                }
-            )
-        }
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.action_change_cover), style = MaterialTheme.typography.bodyMedium) },
-            leadingIcon = {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_image),
-                    contentDescription = null,
-                    modifier = Modifier.size(IconSizeTokens.M)
+            add(
+                OneUiMenuItem(
+                    label = stringResource(if (isUserPinned) R.string.action_unpin_album else R.string.action_pin_album),
+                    icon = painterResource(if (isUserPinned) R.drawable.ic_ms_pin_off else R.drawable.ic_ms_pin), // ONEUI-FALLBACK: push_pin
+                    onClick = onTogglePin
                 )
-            },
-            onClick = {
-                onDismissRequest()
-                onChangeCover()
-            }
+            )
+        }
+        if (BucketNames.isRenameableAlbum(bucketName) && onRename != null) {
+            add(
+                OneUiMenuItem(
+                    label = stringResource(R.string.action_rename_album),
+                    icon = OneUiIcons.painter(OneUiIcons.Edit),
+                    onClick = onRename
+                )
+            )
+        }
+        add(
+            OneUiMenuItem(
+                label = stringResource(R.string.action_change_cover),
+                icon = OneUiIcons.painter(OneUiIcons.Pictures),
+                onClick = onChangeCover
+            )
         )
         if (hasCustomCover) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.action_reset_cover), style = MaterialTheme.typography.bodyMedium) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_delete),
-                        contentDescription = null,
-                        modifier = Modifier.size(IconSizeTokens.M)
-                    )
-                },
-                onClick = {
-                    onDismissRequest()
-                    onDeleteCover()
-                }
+            add(
+                OneUiMenuItem(
+                    label = stringResource(R.string.action_reset_cover),
+                    icon = OneUiIcons.painter(OneUiIcons.Delete),
+                    onClick = onDeleteCover
+                )
             )
         }
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.action_change_shape), style = MaterialTheme.typography.bodyMedium) },
-            leadingIcon = {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_auto_fix_high),
-                    contentDescription = null,
-                    modifier = Modifier.size(IconSizeTokens.M)
-                )
-            },
-            onClick = {
-                onDismissRequest()
-                onChangeShape()
-            }
+        add(
+            OneUiMenuItem(
+                label = stringResource(R.string.action_change_shape),
+                icon = OneUiIcons.painter(OneUiIcons.SparkleAi),
+                onClick = onChangeShape
+            )
         )
         if (hasCustomShape) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.action_reset_shape), style = MaterialTheme.typography.bodyMedium) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_refresh),
-                        contentDescription = null,
-                        modifier = Modifier.size(IconSizeTokens.M)
-                    )
-                },
-                onClick = {
-                    onDismissRequest()
-                    onResetShape()
-                }
+            add(
+                OneUiMenuItem(
+                    label = stringResource(R.string.action_reset_shape),
+                    icon = OneUiIcons.painter(OneUiIcons.Refresh),
+                    onClick = onResetShape
+                )
             )
         }
         if (bucketName != "All" && onHideAlbum != null) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.action_hide_album), style = MaterialTheme.typography.bodyMedium) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_visibility_off),
-                        contentDescription = null,
-                        modifier = Modifier.size(IconSizeTokens.M)
-                    )
-                },
-                onClick = {
-                    onDismissRequest()
-                    onHideAlbum()
-                }
+            add(
+                OneUiMenuItem(
+                    label = stringResource(R.string.action_hide_album),
+                    icon = painterResource(R.drawable.ic_ms_visibility_off), // ONEUI-FALLBACK: visibility_off
+                    onClick = onHideAlbum
+                )
             )
         }
-        if (com.inferno.gallery.data.BucketNames.isRenameableAlbum(bucketName) && onDelete != null) {
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 4.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-            )
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        text = stringResource(R.string.action_delete_album),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_delete),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(IconSizeTokens.M)
-                    )
-                },
-                onClick = {
-                    onDismissRequest()
-                    onDelete()
-                }
+        if (BucketNames.isRenameableAlbum(bucketName) && onDelete != null) {
+            add(
+                OneUiMenuItem(
+                    label = stringResource(R.string.action_delete_album),
+                    icon = OneUiIcons.painter(OneUiIcons.Delete),
+                    destructive = true,
+                    onClick = onDelete
+                )
             )
         }
     }
+
+    OneUiPopupMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        items = menuItems
+    )
 }
 
 @Composable
@@ -1787,58 +1599,47 @@ fun DeleteAlbumConfirmationDialog(
     onDismissRequest: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    AlertDialog(
+    val c = OneUi.colors
+    val contentsDesc = when {
+        bucket.itemCount == 1 -> stringResource(R.string.dialog_delete_album_contents_one)
+        bucket.itemCount > 1 -> stringResource(R.string.dialog_delete_album_contents_many, bucket.itemCount)
+        else -> stringResource(R.string.dialog_delete_album_contents_generic)
+    }
+
+    OneUiDialog(
         onDismissRequest = onDismissRequest,
-        shape = ShapeExtraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        icon = {
-            Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_delete),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier.size(28.dp)
+        title = stringResource(R.string.dialog_delete_album_title, bucket.bucketName),
+        buttons = {
+            OneUiCapsuleButton(
+                text = stringResource(R.string.action_cancel),
+                onClick = onDismissRequest
             )
-        },
-        title = {
-            Text(
-                text = stringResource(R.string.dialog_delete_album_title, bucket.bucketName),
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        },
-        text = {
-            val contentsDesc = when {
-                bucket.itemCount == 1 -> stringResource(R.string.dialog_delete_album_contents_one)
-                bucket.itemCount > 1 -> stringResource(R.string.dialog_delete_album_contents_many, bucket.itemCount)
-                else -> stringResource(R.string.dialog_delete_album_contents_generic)
-            }
-            Text(
-                text = stringResource(R.string.dialog_delete_album_msg, contentsDesc),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                shape = ShapeFull,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError
-                )
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 44.dp)
+                    .clip(CircleShape)
+                    .background(c.negative)
+                    .recoilClickable(RecoilKind.Button, CircleShape, onClick = onConfirm)
+                    .padding(horizontal = 20.dp, vertical = 11.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Text(stringResource(R.string.action_delete_permanently), fontWeight = FontWeight.SemiBold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismissRequest, shape = ShapeFull) {
-                Text(stringResource(R.string.action_cancel))
+                Text(
+                    text = stringResource(R.string.action_delete_permanently),
+                    style = OneUi.type.button,
+                    color = OneUiGray.G01
+                )
             }
         }
-    )
+    ) {
+        Text(
+            text = stringResource(R.string.dialog_delete_album_msg, contentsDesc),
+            style = OneUi.type.body,
+            color = c.onSurfaceVariant
+        )
+    }
 }
 
-// ── Albums Control Bar (Layout Switcher & Custom Sorting) ──
+// ── One UI 9 Albums Control Bar (Sort Popup + Grid/List Capsule Switch) ──────
 
 @Composable
 fun AlbumsControlBar(
@@ -1848,6 +1649,7 @@ fun AlbumsControlBar(
     onSortChange: (SortOrder) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val c = OneUi.colors
     var showSortMenu by remember { mutableStateOf(false) }
 
     val sortLabel = stringResource(
@@ -1868,165 +1670,80 @@ fun AlbumsControlBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = SpacingTokens.XS),
+            .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Sort Dropdown Pill Button
         Box {
-            Surface(
-                onClick = { showSortMenu = true },
-                shape = ShapeFull,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface,
+            Row(
                 modifier = Modifier
-                    .height(34.dp)
-                    .pressScale(0.96f)
+                    .height(36.dp)
+                    .clip(CircleShape)
+                    .background(c.surface)
+                    .recoilClickable(RecoilKind.Button, CircleShape) { showSortMenu = true }
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = SpacingTokens.M, vertical = 0.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(SpacingTokens.XS)
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_sort),
-                        contentDescription = stringResource(R.string.cd_sort_albums),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(IconSizeTokens.S)
-                    )
-                    Text(
-                        text = sortLabel,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_keyboard_arrow_down),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
+                Icon(
+                    painter = OneUiIcons.painter(OneUiIcons.Sort),
+                    contentDescription = stringResource(R.string.cd_sort_albums),
+                    tint = c.accent,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = sortLabel,
+                    style = OneUi.type.chip,
+                    color = c.onSurface
+                )
             }
 
-            DropdownMenu(
+            val sortItems = listOf(
+                SortOrder.NameAsc to stringResource(R.string.sort_name_a_to_z_short),
+                SortOrder.NameDesc to stringResource(R.string.sort_name_z_to_a_short),
+                SortOrder.DateModifiedNewToOld to stringResource(R.string.sort_date_added_newest),
+                SortOrder.DateModifiedOldToNew to stringResource(R.string.sort_date_added_oldest),
+                SortOrder.NewToOld to stringResource(R.string.sort_date_taken_newest),
+                SortOrder.OldToNew to stringResource(R.string.sort_date_taken_oldest),
+                SortOrder.CountDesc to stringResource(R.string.sort_count_most),
+                SortOrder.CountAsc to stringResource(R.string.sort_count_least)
+            ).map { (order, label) ->
+                OneUiMenuItem(
+                    label = label,
+                    icon = if (currentSort == order) OneUiIcons.painter(OneUiIcons.Check) else null,
+                    onClick = { onSortChange(order) }
+                )
+            }
+
+            OneUiPopupMenu(
                 expanded = showSortMenu,
                 onDismissRequest = { showSortMenu = false },
-                shape = ShapeExtraLarge,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            ) {
-                // Name Sorts
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.sort_name_a_to_z_short), style = MaterialTheme.typography.bodyMedium) },
-                    trailingIcon = {
-                        RadioButton(selected = currentSort == SortOrder.NameAsc, onClick = null)
-                    },
-                    onClick = {
-                        onSortChange(SortOrder.NameAsc)
-                        showSortMenu = false
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.sort_name_z_to_a_short), style = MaterialTheme.typography.bodyMedium) },
-                    trailingIcon = {
-                        RadioButton(selected = currentSort == SortOrder.NameDesc, onClick = null)
-                    },
-                    onClick = {
-                        onSortChange(SortOrder.NameDesc)
-                        showSortMenu = false
-                    }
-                )
-                // Date Added / Modified Sorts
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.sort_date_added_newest), style = MaterialTheme.typography.bodyMedium) },
-                    trailingIcon = {
-                        RadioButton(selected = currentSort == SortOrder.DateModifiedNewToOld, onClick = null)
-                    },
-                    onClick = {
-                        onSortChange(SortOrder.DateModifiedNewToOld)
-                        showSortMenu = false
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.sort_date_added_oldest), style = MaterialTheme.typography.bodyMedium) },
-                    trailingIcon = {
-                        RadioButton(selected = currentSort == SortOrder.DateModifiedOldToNew, onClick = null)
-                    },
-                    onClick = {
-                        onSortChange(SortOrder.DateModifiedOldToNew)
-                        showSortMenu = false
-                    }
-                )
-                // Date Taken Sorts
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.sort_date_taken_newest), style = MaterialTheme.typography.bodyMedium) },
-                    trailingIcon = {
-                        RadioButton(selected = currentSort == SortOrder.NewToOld, onClick = null)
-                    },
-                    onClick = {
-                        onSortChange(SortOrder.NewToOld)
-                        showSortMenu = false
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.sort_date_taken_oldest), style = MaterialTheme.typography.bodyMedium) },
-                    trailingIcon = {
-                        RadioButton(selected = currentSort == SortOrder.OldToNew, onClick = null)
-                    },
-                    onClick = {
-                        onSortChange(SortOrder.OldToNew)
-                        showSortMenu = false
-                    }
-                )
-                // Item Count Sorts
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.sort_count_most), style = MaterialTheme.typography.bodyMedium) },
-                    trailingIcon = {
-                        RadioButton(selected = currentSort == SortOrder.CountDesc, onClick = null)
-                    },
-                    onClick = {
-                        onSortChange(SortOrder.CountDesc)
-                        showSortMenu = false
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.sort_count_least), style = MaterialTheme.typography.bodyMedium) },
-                    trailingIcon = {
-                        RadioButton(selected = currentSort == SortOrder.CountAsc, onClick = null)
-                    },
-                    onClick = {
-                        onSortChange(SortOrder.CountAsc)
-                        showSortMenu = false
-                    }
-                )
-            }
+                items = sortItems,
+                alignment = Alignment.TopStart
+            )
         }
 
-        // Layout Toggle Pill Group (2-col, 3-col, List)
-        Surface(
-            shape = ShapeFull,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.height(34.dp)
+        Row(
+            modifier = Modifier
+                .height(36.dp)
+                .clip(CircleShape)
+                .background(c.surface)
+                .padding(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Row(
-                modifier = Modifier.padding(2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Grid Button (3 Columns)
-                LayoutPillOption(
-                    isSelected = currentLayout == AlbumLayoutMode.GRID,
-                    iconRes = R.drawable.ic_ms_grid_view,
-                    description = stringResource(R.string.layout_grid_view),
-                    onClick = { onLayoutChange(AlbumLayoutMode.GRID) }
-                )
-
-                // List Button
-                LayoutPillOption(
-                    isSelected = currentLayout == AlbumLayoutMode.LIST,
-                    iconRes = R.drawable.ic_ms_list,
-                    description = stringResource(R.string.layout_list_view),
-                    onClick = { onLayoutChange(AlbumLayoutMode.LIST) }
-                )
-            }
+            LayoutPillOption(
+                isSelected = currentLayout == AlbumLayoutMode.GRID,
+                iconRes = R.drawable.ic_ms_grid_view,
+                description = stringResource(R.string.layout_grid_view),
+                onClick = { onLayoutChange(AlbumLayoutMode.GRID) }
+            )
+            LayoutPillOption(
+                isSelected = currentLayout == AlbumLayoutMode.LIST,
+                iconRes = R.drawable.ic_ms_list,
+                description = stringResource(R.string.layout_list_view),
+                onClick = { onLayoutChange(AlbumLayoutMode.LIST) }
+            )
         }
     }
 }
@@ -2038,24 +1755,25 @@ private fun LayoutPillOption(
     description: String,
     onClick: () -> Unit
 ) {
-    Surface(
-        onClick = onClick,
-        shape = ShapeFull,
-        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.size(30.dp)
+    val c = OneUi.colors
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(CircleShape)
+            .background(if (isSelected) c.accent else Color.Transparent)
+            .recoilClickable(RecoilKind.Button, CircleShape, onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-            Icon(
-                imageVector = ImageVector.vectorResource(iconRes),
-                contentDescription = description,
-                modifier = Modifier.size(IconSizeTokens.S)
-            )
-        }
+        Icon(
+            imageVector = ImageVector.vectorResource(iconRes), // ONEUI-FALLBACK: layout_mode
+            contentDescription = description,
+            tint = if (isSelected) OneUiGray.G01 else c.onSurfaceVariant,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 
-// ── Expressive Section Header ──
+// ── One UI 9 Section Header (backward-compatible signature) ──────────────────
 
 @Composable
 fun SectionHeader(
@@ -2067,13 +1785,14 @@ fun SectionHeader(
     onToggle: () -> Unit = {},
     onSeeAll: (() -> Unit)? = null
 ) {
+    val c = OneUi.colors
     val haptic = LocalHapticFeedback.current
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
-            .padding(top = SpacingTokens.S, bottom = SpacingTokens.XS),
+            .padding(top = 8.dp, bottom = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -2083,84 +1802,64 @@ fun SectionHeader(
                 .then(
                     if (isCollapsible) {
                         Modifier
-                            .clip(ShapeMedium)
-                            .clickable {
+                            .clip(OneUiShapes.TileSmall)
+                            .recoilClickable(RecoilKind.Button, OneUiShapes.TileSmall) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onToggle()
                             }
-                            .padding(horizontal = SpacingTokens.XS, vertical = SpacingTokens.XS)
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
                     } else {
-                        Modifier.padding(horizontal = SpacingTokens.XS, vertical = SpacingTokens.XS)
+                        Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                     }
                 ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(SpacingTokens.S)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface
+                style = OneUi.type.sectionHeader,
+                color = c.onSurface
             )
 
             if (count != null && count > 0) {
-                Surface(
-                    shape = ShapeFull,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    modifier = Modifier.padding(start = 2.dp)
-                ) {
-                    Text(
-                        text = count.toString(),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = SpacingTokens.S, vertical = 2.dp)
-                    )
-                }
+                Text(
+                    text = count.toString(),
+                    style = OneUi.type.listSecondary,
+                    color = c.onSurfaceVariant
+                )
             }
 
             if (isCollapsible) {
                 val rotation by animateFloatAsState(
                     targetValue = if (isExpanded) 180f else 0f,
-                    animationSpec = MotionTokens.snappySpring(),
-                    label = "sectionChevronRotation"
+                    animationSpec = tween(OneUiDuration.Default, easing = OneUiEasing.Default),
+                    label = "oneUiSectionChevronRotation"
                 )
                 Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_keyboard_arrow_down),
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_keyboard_arrow_down), // ONEUI-FALLBACK: keyboard_arrow_down
                     contentDescription = stringResource(R.string.cd_expand_collapse),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = c.onSurfaceVariant,
                     modifier = Modifier
-                        .size(IconSizeTokens.M)
+                        .size(20.dp)
                         .rotate(rotation)
                 )
             }
         }
 
         if (onSeeAll != null) {
-            FilledTonalButton(
+            OneUiTextButton(
+                text = seeAllText,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onSeeAll()
-                },
-                shape = ShapeFull,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                ),
-                contentPadding = PaddingValues(horizontal = SpacingTokens.L, vertical = 0.dp),
-                modifier = Modifier.height(32.dp)
-            ) {
-                Text(
-                    text = seeAllText,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
-                )
-            }
+                }
+            )
         }
     }
 }
 
 /**
- * Smooth two-finger pinch-to-zoom gesture detector for Albums grid (min 2, max 4 columns).
- * Spreading fingers decreases columns (zooms in: 4 -> 3 -> 2),
- * pinching fingers increases columns (zooms out: 2 -> 3 -> 4).
+ * Smooth two-finger pinch-to-zoom gesture detector for Albums grid (min 2, max 4 base columns).
  */
 internal fun Modifier.albumsGridPinchZoom(
     gridCellsCount: Int,
@@ -2230,7 +1929,6 @@ internal fun Modifier.albumsGridPinchZoom(
                                             currentOnPinchScaleChange(accumulatedScale)
 
                                             val now = System.currentTimeMillis()
-                                            // Spreading fingers apart -> fewer columns (zooms in: 4 -> 3 -> 2, min 2)
                                             if (accumulatedScale >= 1.15f && now - lastChangeTime > 240L) {
                                                 val currentCols = currentGridCount
                                                 if (currentCols > 2) {
@@ -2241,11 +1939,9 @@ internal fun Modifier.albumsGridPinchZoom(
                                                     initialDistance = currDist
                                                     currentOnPinchScaleChange(1.0f)
                                                 }
-                                            }
-                                            // Pinching fingers together -> more columns (zooms out: 2 -> 3 -> 4, max 4)
-                                            else if (accumulatedScale <= 0.85f && now - lastChangeTime > 240L) {
+                                            } else if (accumulatedScale <= 0.85f && now - lastChangeTime > 240L) {
                                                 val currentCols = currentGridCount
-                                                if (currentCols < 4) {
+                                                if (currentCols < 6) {
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                     currentOnGridCountChange(currentCols + 1)
                                                     lastChangeTime = now

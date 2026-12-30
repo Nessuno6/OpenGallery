@@ -1,13 +1,19 @@
 package com.inferno.gallery.workers.utils
 
+import android.content.Context
 import androidx.work.Constraints
 import androidx.work.Data
 import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.inferno.gallery.data.AiIndexingSchedule
+import com.inferno.gallery.data.IndexingProgressManager
+import com.inferno.gallery.data.SettingsRepository
+import com.inferno.gallery.data.si.SystemIntelligenceClient
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.Calendar
@@ -28,6 +34,39 @@ object AiWorkerCoordinator {
 
     const val NIGHT_START_HOUR = 22
     const val NIGHT_END_HOUR = 6
+
+    const val UNIQUE_WORK_SMART_SEARCH = "SmartSearchIndexWorker"
+    const val UNIQUE_WORK_OCR = "OcrIndexWorker"
+    const val UNIQUE_WORK_FACE = "FaceIndexWorker"
+
+    /**
+     * Cancels pending redundant local AI indexing workers when System Intelligence is enabled
+     * and connected, preventing duplicate on-device OCR, semantic, and face scans.
+     */
+    fun cancelRedundantLocalAiWorkers(context: Context) {
+        val wm = WorkManager.getInstance(context.applicationContext)
+        wm.cancelUniqueWork(UNIQUE_WORK_SMART_SEARCH)
+        wm.cancelUniqueWork(UNIQUE_WORK_OCR)
+        wm.cancelUniqueWork(UNIQUE_WORK_FACE)
+        IndexingProgressManager.markClipPaused()
+        IndexingProgressManager.markOcrPaused()
+        IndexingProgressManager.updateFaceProgress(isIndexing = false, progress = 0, total = 0)
+    }
+
+    /**
+     * Returns true when the user has enabled System Intelligence integration AND System Intelligence
+     * is currently connected, so redundant local AI indexing work can be skipped.
+     */
+    suspend fun shouldSkipLocalAiWork(context: Context): Boolean {
+        val appContext = context.applicationContext
+        val useSi = runCatching {
+            SettingsRepository.getInstance(appContext).useSystemIntelligenceFlow.first()
+        }.getOrDefault(false)
+        if (!useSi) return false
+        return runCatching {
+            SystemIntelligenceClient.getInstance(appContext).inspectStatus().isConnected
+        }.getOrDefault(false)
+    }
 
     private val inferenceMutex = Mutex()
 

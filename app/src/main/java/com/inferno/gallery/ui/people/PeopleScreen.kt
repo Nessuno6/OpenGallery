@@ -1,14 +1,13 @@
 @file:OptIn(
     ExperimentalMaterial3ExpressiveApi::class,
     ExperimentalMaterial3Api::class,
-    ExperimentalFoundationApi::class
+    ExperimentalFoundationApi::class,
 )
 
 package com.inferno.gallery.ui.people
 
-import androidx.compose.ui.res.stringResource
-
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -33,54 +32,34 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -99,6 +78,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -106,26 +86,38 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.inferno.gallery.R
 import com.inferno.gallery.data.db.PersonEntity
-import com.inferno.gallery.ui.components.ExpressiveFilledIconButton
-import com.inferno.gallery.ui.theme.IconSizeTokens
-import com.inferno.gallery.ui.theme.ShapeFull
-import com.inferno.gallery.ui.theme.SpacingTokens
-import com.inferno.gallery.ui.theme.WavyProgressTokens
-import com.inferno.gallery.ui.utils.pressScale
-
-import java.io.File
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiAccentButton
+import com.inferno.gallery.ui.oneui.OneUiAction
+import com.inferno.gallery.ui.oneui.OneUiCapsuleButton
+import com.inferno.gallery.ui.oneui.OneUiCardGroup
+import com.inferno.gallery.ui.oneui.OneUiDialog
+import com.inferno.gallery.ui.oneui.OneUiDimens
+import com.inferno.gallery.ui.oneui.OneUiDuration
+import com.inferno.gallery.ui.oneui.OneUiEasing
+import com.inferno.gallery.ui.oneui.OneUiGray
+import com.inferno.gallery.ui.oneui.OneUiHeroScaffold
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.OneUiMenuItem
+import com.inferno.gallery.ui.oneui.OneUiPopupMenu
+import com.inferno.gallery.ui.oneui.OneUiShapes
+import com.inferno.gallery.ui.oneui.OneUiTextButton
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.oneUiGlass
+import com.inferno.gallery.ui.oneui.recoilClickable
+import com.inferno.gallery.ui.oneui.rememberRecoilScale
+import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.launch
 
 @Composable
@@ -142,16 +134,16 @@ fun PeopleScreen(
             cur = cur.baseContext
         }
         androidx.lifecycle.viewmodel.compose.viewModel(
-            viewModelStoreOwner = cur as androidx.lifecycle.ViewModelStoreOwner
+            viewModelStoreOwner = cur as androidx.lifecycle.ViewModelStoreOwner,
         )
     },
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
+    val c = OneUi.colors
     val context = LocalContext.current
     val requestNotificationPermission =
         com.inferno.gallery.ui.components.rememberNotificationPermissionRequest()
     val resources = androidx.compose.ui.platform.LocalResources.current
-    val promotedPeople by viewModel.promotedPersons.collectAsState()
     val allPeople by viewModel.allPersons.collectAsState()
     val isInitialLoading by viewModel.isInitialLoading.collectAsState()
     val pendingSuggestions by viewModel.pendingMergeSuggestions.collectAsState()
@@ -159,14 +151,15 @@ fun PeopleScreen(
     val faceIndexWorkInfo by viewModel.faceIndexWorkInfo.collectAsState()
     val unindexedFacesCount by viewModel.unindexedFacesCount.collectAsState()
     val totalPhotosCount by viewModel.totalPhotosCount.collectAsState()
+    val isUsingSiPeople by viewModel.isUsingSystemIntelligencePeople.collectAsState()
 
     val isWorkRunning = faceIndexWorkInfo?.state == androidx.work.WorkInfo.State.RUNNING
     val isWorkQueued = faceIndexWorkInfo?.state == androidx.work.WorkInfo.State.ENQUEUED
     val isWorkTerminal = faceIndexWorkInfo?.state == androidx.work.WorkInfo.State.FAILED ||
-            faceIndexWorkInfo?.state == androidx.work.WorkInfo.State.CANCELLED ||
-            faceIndexWorkInfo?.state == androidx.work.WorkInfo.State.SUCCEEDED
-    val isScanningActive = isWorkRunning || (faceProgressState.isIndexing && !isWorkTerminal)
-    val isScanQueued = !isScanningActive && isWorkQueued
+        faceIndexWorkInfo?.state == androidx.work.WorkInfo.State.CANCELLED ||
+        faceIndexWorkInfo?.state == androidx.work.WorkInfo.State.SUCCEEDED
+    val isScanningActive = !isUsingSiPeople && (isWorkRunning || (faceProgressState.isIndexing && !isWorkTerminal))
+    val isScanQueued = !isUsingSiPeople && !isScanningActive && isWorkQueued
     val isScanning = isScanningActive || isScanQueued
 
     val scanTotal = if (isScanningActive && faceProgressState.total > 0) {
@@ -188,8 +181,10 @@ fun PeopleScreen(
 
     val isModelDownloaded by viewModel.isFaceModelDownloaded.collectAsState()
     val faceModelDownloadWorkInfo by viewModel.faceModelDownloadWorkInfo.collectAsState()
-    val isDownloadingModel = faceModelDownloadWorkInfo?.state == androidx.work.WorkInfo.State.RUNNING ||
+    val isDownloadingModel = !isUsingSiPeople && (
+        faceModelDownloadWorkInfo?.state == androidx.work.WorkInfo.State.RUNNING ||
             faceModelDownloadWorkInfo?.state == androidx.work.WorkInfo.State.ENQUEUED
+        )
     val modelDownloadProgress = faceModelDownloadWorkInfo?.progress?.getInt("progress", 0) ?: 0
     var wasDownloading by rememberSaveable { mutableStateOf(false) }
 
@@ -210,10 +205,10 @@ fun PeopleScreen(
         allPeople.filter { person ->
             person.faceCount > 0 && (
                 minPhotosThreshold <= 1 ||
-                person.faceCount >= minPhotosThreshold ||
-                !person.name.isNullOrBlank() ||
-                person.isFavorite
-            )
+                    person.faceCount >= minPhotosThreshold ||
+                    !person.name.isNullOrBlank() ||
+                    person.isFavorite
+                )
         }
     }
 
@@ -223,7 +218,7 @@ fun PeopleScreen(
     val ignoredFacesCount by viewModel.ignoredFacesCount.collectAsState()
     val allPersonsIncludingHidden by viewModel.allPersonsIncludingHidden.collectAsState()
     val haptic = LocalHapticFeedback.current
-    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+    val coroutineScope = rememberCoroutineScope()
 
     var mergeDialogPair by remember { mutableStateOf<Pair<PersonEntity, PersonEntity>?>(null) }
     var batchMergeList by remember { mutableStateOf<List<PersonEntity>?>(null) }
@@ -232,7 +227,9 @@ fun PeopleScreen(
     var showHideShowSheet by remember { mutableStateOf(false) }
     var showNotFaceConfirmDialog by remember { mutableStateOf(false) }
     var showResetIgnoredDialog by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
     val isMergeCardDismissedByUser by viewModel.isMergeCardDismissed.collectAsState()
+
     val screenWidthDp = com.inferno.gallery.ui.utils.rememberScreenWidthDp()
     val savedGridCols by viewModel.peopleGridCellsCount.collectAsState()
     var gridCols by rememberSaveable(savedGridCols) { mutableIntStateOf(savedGridCols) }
@@ -247,7 +244,10 @@ fun PeopleScreen(
     val livePinchScaleAnim = remember { Animatable(1f) }
     val pinchScaleScope = rememberCoroutineScope()
 
-    androidx.activity.compose.BackHandler(enabled = isSelectionMode) {
+    val hazeState = remember { HazeState() }
+    val listState = rememberLazyListState()
+
+    BackHandler(enabled = isSelectionMode) {
         viewModel.clearSelection()
     }
 
@@ -273,7 +273,7 @@ fun PeopleScreen(
                     }
                     namingPerson = null
                 }
-            }
+            },
         )
     }
 
@@ -292,7 +292,7 @@ fun PeopleScreen(
                     }
                 }
                 collisionPair = null
-            }
+            },
         )
     }
 
@@ -318,7 +318,7 @@ fun PeopleScreen(
                     }
                 }
                 mergeDialogPair = null
-            }
+            },
         )
     }
 
@@ -343,7 +343,7 @@ fun PeopleScreen(
                     }
                 }
                 batchMergeList = null
-            }
+            },
         )
     }
 
@@ -354,7 +354,7 @@ fun PeopleScreen(
             onDismissRequest = { showFilterSheet = false },
             onApplyThreshold = { newThreshold ->
                 minPhotosThreshold = newThreshold
-            }
+            },
         )
     }
 
@@ -365,1037 +365,522 @@ fun PeopleScreen(
             onToggleVisibility = { personId, isHidden ->
                 if (isHidden) viewModel.unhidePerson(personId)
                 else viewModel.hidePerson(personId)
-            }
+            },
         )
     }
 
     if (showNotFaceConfirmDialog && selectedIds.isNotEmpty()) {
         val idsSnapshot = selectedIds.toList()
         val count = idsSnapshot.size
-        AlertDialog(
+        OneUiDialog(
             onDismissRequest = { showNotFaceConfirmDialog = false },
-            shape = RoundedCornerShape(24.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = {
-                Text(
-                    text = if (count == 1) {
-                        stringResource(R.string.people_not_a_face_confirm_title_one)
-                    } else {
-                        stringResource(R.string.people_not_a_face_confirm_title_many, count)
-                    },
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, fontWeight = FontWeight.Medium)
-                )
+            title = if (count == 1) {
+                stringResource(R.string.people_not_a_face_confirm_title_one)
+            } else {
+                stringResource(R.string.people_not_a_face_confirm_title_many, count)
             },
-            text = {
-                Text(
-                    text = stringResource(R.string.people_not_a_face_confirm_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            buttons = {
+                OneUiTextButton(
+                    text = stringResource(R.string.action_cancel),
+                    onClick = { showNotFaceConfirmDialog = false },
                 )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showNotFaceConfirmDialog = false
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        viewModel.dismissPersonsAsNotFaces(idsSnapshot) { removed ->
-                            if (removed > 0) {
-                                val msg = if (removed == 1) {
-                                    resources.getString(R.string.people_removed_not_faces_toast_one)
-                                } else {
-                                    resources.getString(R.string.people_removed_not_faces_toast_many, removed)
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(c.negative)
+                        .recoilClickable(RecoilKind.Button, CircleShape) {
+                            showNotFaceConfirmDialog = false
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.dismissPersonsAsNotFaces(idsSnapshot) { removed ->
+                                if (removed > 0) {
+                                    val msg = if (removed == 1) {
+                                        resources.getString(R.string.people_removed_not_faces_toast_one)
+                                    } else {
+                                        resources.getString(R.string.people_removed_not_faces_toast_many, removed)
+                                    }
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                 }
-                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                             }
                         }
-                    },
-                    shape = ShapeFull,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    )
+                        .padding(horizontal = 20.dp, vertical = 11.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.people_not_a_face_confirm_action),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+                        style = OneUi.type.button,
+                        color = OneUiGray.G01,
                     )
                 }
             },
-            dismissButton = {
-                TextButton(
-                    onClick = { showNotFaceConfirmDialog = false },
-                    shape = ShapeFull
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_cancel),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        )
+        ) {
+            Text(
+                text = stringResource(R.string.people_not_a_face_confirm_body),
+                style = OneUi.type.body,
+                color = c.onSurfaceVariant,
+            )
+        }
     }
 
     if (showResetIgnoredDialog && ignoredFacesCount > 0) {
         val currentIgnoredCount = ignoredFacesCount
-        AlertDialog(
+        OneUiDialog(
             onDismissRequest = { showResetIgnoredDialog = false },
-            shape = RoundedCornerShape(24.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = {
-                Text(
-                    text = stringResource(R.string.people_reset_ignored_title),
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, fontWeight = FontWeight.Medium)
+            title = stringResource(R.string.people_reset_ignored_title),
+            buttons = {
+                OneUiTextButton(
+                    text = stringResource(R.string.action_cancel),
+                    onClick = { showResetIgnoredDialog = false },
                 )
-            },
-            text = {
-                Text(
-                    text = stringResource(R.string.people_reset_ignored_body, currentIgnoredCount),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                Button(
+                OneUiAccentButton(
+                    text = stringResource(R.string.people_reset_ignored_confirm),
                     onClick = {
                         showResetIgnoredDialog = false
                         viewModel.clearIgnoredFaces {
                             Toast.makeText(
                                 context,
                                 resources.getString(R.string.people_reset_ignored_toast),
-                                Toast.LENGTH_SHORT
+                                Toast.LENGTH_SHORT,
                             ).show()
                         }
                     },
-                    shape = ShapeFull
-                ) {
-                    Text(
-                        text = stringResource(R.string.people_reset_ignored_confirm),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showResetIgnoredDialog = false },
-                    shape = ShapeFull
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_cancel),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        )
-    }
-
-    Box(modifier = modifier.fillMaxSize()) {
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.surface,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = when {
-                                isSelectionMode && selectedIds.isEmpty() -> stringResource(R.string.people_select_title)
-                                isSelectionMode -> stringResource(R.string.selected_count, selectedIds.size)
-                                else -> stringResource(R.string.people_title)
-                            },
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Medium,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (!isSelectionMode && displayPeople.isNotEmpty()) {
-                            Text(
-                                text = if (displayPeople.size == 1) {
-                                    stringResource(R.string.people_count_one)
-                                } else {
-                                    stringResource(R.string.people_count_many, displayPeople.size)
-                                },
-                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                },
-                navigationIcon = {
-                    ExpressiveFilledIconButton(
-                        onClick = {
-                            if (isSelectionMode) {
-                                viewModel.clearSelection()
-                            } else {
-                                onBack()
-                            }
-                        },
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        )
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(
-                                if (isSelectionMode) R.drawable.ic_ms_close else R.drawable.ic_ms_arrow_back
-                            ),
-                            contentDescription = stringResource(
-                                if (isSelectionMode) R.string.cd_clear_selection else R.string.cd_back
-                            ),
-                            modifier = Modifier.size(IconSizeTokens.L)
-                        )
-                    }
-                },
-                actions = {
-                    if (isSelectionMode) {
-                        if (displayPeople.isNotEmpty()) {
-                            val allSelected = displayPeople.all { selectedIds.contains(it.id) }
-                            TextButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    if (allSelected) {
-                                        viewModel.clearSelection()
-                                    } else {
-                                        viewModel.selectPeople(displayPeople.map { it.id })
-                                    }
-                                },
-                                shape = ShapeFull,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(
-                                        if (allSelected) R.string.action_deselect_all else R.string.action_select_all
-                                    ),
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    } else {
-                        var showMenu by remember { mutableStateOf(false) }
-                        if (pendingSuggestions.isNotEmpty()) {
-                            Box(modifier = Modifier.padding(end = 4.dp)) {
-                                ExpressiveFilledIconButton(
-                                    onClick = {
-                                        viewModel.setMergeCardDismissed(!isMergeCardDismissedByUser)
-                                    },
-                                    colors = IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                        contentColor = if (!isMergeCardDismissedByUser) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_face),
-                                        contentDescription = stringResource(
-                                            if (isMergeCardDismissedByUser) R.string.people_cd_show_suggestions else R.string.people_cd_hide_suggestions
-                                        ),
-                                        modifier = Modifier.size(IconSizeTokens.L)
-                                    )
-                                }
-                                Badge(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .offset(x = (-2).dp, y = 2.dp)
-                                ) {
-                                    Text(
-                                        text = "${pendingSuggestions.size}",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 10.sp,
-                                            lineHeight = 12.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            fontFeatureSettings = "tnum"
-                                        ),
-                                        modifier = Modifier.padding(horizontal = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-                        Box {
-                            ExpressiveFilledIconButton(
-                                onClick = { showMenu = true },
-                                colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSurface
-                                )
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_more_vert),
-                                    contentDescription = stringResource(R.string.cd_more_options),
-                                    modifier = Modifier.size(IconSizeTokens.L)
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = showMenu,
-                                onDismissRequest = { showMenu = false },
-                                shape = RoundedCornerShape(16.dp),
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                            ) {
-                                if (displayPeople.isNotEmpty()) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = stringResource(R.string.people_select_action),
-                                                style = MaterialTheme.typography.bodyMedium
-                                            )
-                                        },
-                                        onClick = {
-                                            showMenu = false
-                                            viewModel.enterSelectionMode()
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check_circle),
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    )
-                                }
-                                if (pendingSuggestions.isNotEmpty()) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = if (isMergeCardDismissedByUser) {
-                                                    stringResource(R.string.people_menu_show_suggestions, pendingSuggestions.size)
-                                                } else {
-                                                    stringResource(R.string.people_menu_hide_suggestions)
-                                                },
-                                                style = MaterialTheme.typography.bodyMedium
-                                            )
-                                        },
-                                        onClick = {
-                                            showMenu = false
-                                            viewModel.setMergeCardDismissed(!isMergeCardDismissedByUser)
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_face),
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    )
-                                }
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = stringResource(R.string.people_find_more_matches),
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
-                                    },
-                                    enabled = !isFindingMoreMatches,
-                                    onClick = {
-                                        showMenu = false
-                                        viewModel.findMoreMergeSuggestions { addedCount ->
-                                            val message = if (addedCount > 0) {
-                                                resources.getString(R.string.people_more_matches_found, addedCount)
-                                            } else {
-                                                resources.getString(R.string.people_no_more_matches)
-                                            }
-                                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                                        }
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_merge),
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = if (minPhotosThreshold > 1) {
-                                                stringResource(R.string.people_filter_count_active, minPhotosThreshold)
-                                            } else {
-                                                stringResource(R.string.people_filter_count)
-                                            },
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
-                                    },
-                                    onClick = {
-                                        showMenu = false
-                                        showFilterSheet = true
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_tune),
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = stringResource(R.string.people_hide_show_faces),
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
-                                    },
-                                    onClick = {
-                                        showMenu = false
-                                        showHideShowSheet = true
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_visibility),
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                )
-                                if (ignoredFacesCount > 0) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = stringResource(R.string.people_reset_ignored_menu, ignoredFacesCount),
-                                                style = MaterialTheme.typography.bodyMedium
-                                            )
-                                        },
-                                        onClick = {
-                                            showMenu = false
-                                            showResetIgnoredDialog = true
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_refresh),
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
                 )
+            },
+        ) {
+            Text(
+                text = stringResource(R.string.people_reset_ignored_body, currentIgnoredCount),
+                style = OneUi.type.body.copy(fontFeatureSettings = "tnum"),
+                color = c.onSurfaceVariant,
             )
         }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            // Borderless Filled Tonal Search Pill
-            if (displayPeople.isNotEmpty() || searchQuery.isNotBlank()) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { viewModel.updateSearchQuery(it) },
-                    placeholder = {
-                        Text(
-                            text = stringResource(R.string.people_search_by_name_hint),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_search),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotBlank()) {
-                            IconButton(onClick = { viewModel.updateSearchQuery("") }) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
-                                    contentDescription = stringResource(R.string.cd_clear_search),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = ShapeFull,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = Color.Transparent
-                    )
+    }
+
+    val heroTitle = when {
+        isSelectionMode && selectedIds.isEmpty() -> stringResource(R.string.people_select_title)
+        isSelectionMode -> stringResource(R.string.selected_count, selectedIds.size)
+        else -> stringResource(R.string.people_title)
+    }
+    val heroSubtitle = when {
+        isSelectionMode -> null
+        displayPeople.isNotEmpty() -> if (displayPeople.size == 1) {
+            stringResource(R.string.people_count_one)
+        } else {
+            stringResource(R.string.people_count_many, displayPeople.size)
+        }
+        else -> null
+    }
+
+    val refreshIcon = OneUiIcons.painter(OneUiIcons.Refresh)
+    val moreIcon = OneUiIcons.painter(OneUiIcons.MoreVert)
+    val checkIcon = OneUiIcons.painter(OneUiIcons.Check)
+    val heroActions = buildList {
+        if (isSelectionMode) {
+            if (displayPeople.isNotEmpty()) {
+                val allSelected = displayPeople.all { selectedIds.contains(it.id) }
+                add(
+                    OneUiAction(
+                        icon = checkIcon,
+                        label = stringResource(
+                            if (allSelected) R.string.action_deselect_all else R.string.action_select_all,
+                        ),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (allSelected) viewModel.clearSelection()
+                            else viewModel.selectPeople(displayPeople.map { it.id })
+                        },
+                    ),
                 )
             }
+        } else {
+            if (isUsingSiPeople) {
+                add(
+                    OneUiAction(
+                        icon = refreshIcon,
+                        label = "Refresh",
+                        onClick = { viewModel.refreshSiPeople() },
+                    ),
+                )
+            }
+            add(
+                OneUiAction(
+                    icon = moreIcon,
+                    label = stringResource(R.string.cd_more_options),
+                    onClick = { showMenu = true },
+                ),
+            )
+        }
+    }
 
-            // Proactive Merge Suggestions Hero Card
-            AnimatedVisibility(
-                visible = pendingSuggestions.isNotEmpty() && !isSelectionMode && !isMergeCardDismissedByUser,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically()
-            ) {
-                MergeSuggestionHeroCard(
-                    suggestions = pendingSuggestions,
-                    onMerge = { suggestion ->
-                        viewModel.acceptMergeSuggestion(suggestion)
-                    },
-                    onDismiss = { suggestion ->
-                        viewModel.dismissMergeSuggestion(suggestion)
-                    },
-                    onCloseCard = {
-                        viewModel.setMergeCardDismissed(true)
+    val peopleRows = remember(displayPeople, effectiveGridCols) {
+        displayPeople.chunked(effectiveGridCols.coerceAtLeast(1))
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .peopleGridPinchZoom(
+                gridCellsCount = effectiveGridCols,
+                onGridCountChange = { newCols ->
+                    val clamped = (newCols - peopleColumnBoost).coerceIn(2, 5)
+                    gridCols = clamped
+                    viewModel.updatePeopleGridCellsCount(clamped)
+                },
+                isSelectionMode = isSelectionMode,
+                haptic = haptic,
+                onPinchScaleChange = { scale ->
+                    isPinching = true
+                    pinchScaleScope.launch {
+                        livePinchScaleAnim.snapTo(scale.coerceIn(0.75f, 1.30f))
                     }
-                )
-            }
-
-            AnimatedVisibility(
-                visible = isFindingMoreMatches && !isSelectionMode,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically()
-            ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = ShapeFull,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = SpacingTokens.L, vertical = SpacingTokens.XS)
-                ) {
+                },
+                onPinchEnd = {
+                    pinchScaleScope.launch {
+                        livePinchScaleAnim.animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                        )
+                        isPinching = false
+                    }
+                },
+            ),
+    ) {
+        OneUiHeroScaffold(
+            title = heroTitle,
+            subtitle = heroSubtitle,
+            actions = heroActions,
+            upIcon = OneUiIcons.painter(OneUiIcons.GoToTop),
+            hazeState = hazeState,
+            listState = listState,
+        ) {
+            if (isUsingSiPeople && !isSelectionMode) {
+                item(key = "si_powered_chip") {
                     Row(
-                        modifier = Modifier.padding(horizontal = SpacingTokens.M, vertical = SpacingTokens.S),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(SpacingTokens.S)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
                     ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = stringResource(R.string.people_finding_more_matches),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(c.surface)
+                                .border(1.dp, Color(0xFF8A5CFF).copy(alpha = 0.28f), CircleShape)
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                painter = OneUiIcons.painter(OneUiIcons.SparkleAi),
+                                contentDescription = null,
+                                tint = c.accent,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = "Powered by System Intelligence",
+                                style = OneUi.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                                color = c.onSurface,
+                            )
+                        }
                     }
                 }
             }
 
-            if (allPeople.isEmpty() && isScanning) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = ShapeFull,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = SpacingTokens.L, vertical = SpacingTokens.XS)
-                ) {
+            if (displayPeople.isNotEmpty() || searchQuery.isNotBlank()) {
+                item(key = "people_search_bar") {
                     Row(
-                        modifier = Modifier.padding(horizontal = SpacingTokens.M, vertical = SpacingTokens.S),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp)
+                            .height(46.dp)
+                            .clip(CircleShape)
+                            .background(c.surface)
+                            .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(SpacingTokens.S)
                     ) {
-                        if (isScanningActive) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        } else {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_schedule),
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        val currentImageName = faceProgressState.currentImageName
-                        val progressText = if (isScanningActive) {
-                            if (!currentImageName.isNullOrBlank()) {
-                                stringResource(
-                                    R.string.people_scan_banner_named,
-                                    currentImageName,
-                                    scanProcessed,
-                                    scanTotal,
-                                    scanPending
-                                )
-                            } else {
-                                stringResource(
-                                    R.string.people_scan_banner_counts,
-                                    scanProcessed,
-                                    scanTotal,
-                                    scanPending
+                        Icon(
+                            painter = OneUiIcons.painter(OneUiIcons.Search),
+                            contentDescription = null,
+                            tint = c.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { viewModel.updateSearchQuery(it) },
+                            singleLine = true,
+                            textStyle = OneUi.type.body.copy(color = c.onSurface),
+                            cursorBrush = SolidColor(c.accent),
+                            modifier = Modifier.weight(1f),
+                            decorationBox = { inner ->
+                                Box(contentAlignment = Alignment.CenterStart) {
+                                    if (searchQuery.isEmpty()) {
+                                        Text(
+                                            text = stringResource(R.string.people_search_by_name_hint),
+                                            style = OneUi.type.body,
+                                            color = c.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    inner()
+                                }
+                            },
+                        )
+                        if (searchQuery.isNotBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .recoilClickable(RecoilKind.Button, CircleShape) {
+                                        viewModel.updateSearchQuery("")
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = OneUiIcons.painter(OneUiIcons.Close),
+                                    contentDescription = stringResource(R.string.cd_clear_search),
+                                    tint = c.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
-                        } else {
-                            stringResource(R.string.people_scan_banner_scheduled, scanPending)
                         }
-                        Text(
-                            text = progressText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    }
+                }
+            }
+
+            if (pendingSuggestions.isNotEmpty() && !isSelectionMode && !isMergeCardDismissedByUser) {
+                item(key = "merge_suggestions") {
+                    MergeSuggestionHeroCard(
+                        suggestions = pendingSuggestions,
+                        onMerge = { suggestion -> viewModel.acceptMergeSuggestion(suggestion) },
+                        onDismiss = { suggestion -> viewModel.dismissMergeSuggestion(suggestion) },
+                        onCloseCard = { viewModel.setMergeCardDismissed(true) },
+                        modifier = Modifier.padding(bottom = 10.dp),
+                    )
+                }
+            }
+
+            if (isFindingMoreMatches && !isSelectionMode) {
+                item(key = "finding_matches") {
+                    OneUiCardGroup(modifier = Modifier.padding(bottom = 10.dp)) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = c.accent,
+                            )
+                            Text(
+                                text = stringResource(R.string.people_finding_more_matches),
+                                style = OneUi.type.listSecondary,
+                                color = c.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
 
             if (isInitialLoading && displayPeople.isEmpty()) {
-                // Initial load in progress - keep layout calm with centered loader instead of flashing empty state
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(SpacingTokens.XXL),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(40.dp),
-                        strokeWidth = 3.dp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                item(key = "people_loading") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(260.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(36.dp),
+                            strokeWidth = 3.dp,
+                            color = c.accent,
+                        )
+                    }
                 }
             } else if (displayPeople.isEmpty() && isScanning) {
-                // Active scanning state when no people are visible yet
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(SpacingTokens.XXL),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(SpacingTokens.L)
-                    ) {
-                        androidx.compose.material3.ContainedLoadingIndicator(
-                            modifier = Modifier.size(56.dp)
-                        )
-
-                        if (isScanningActive) {
+                item(key = "people_scanning") {
+                    OneUiCardGroup(modifier = Modifier.padding(vertical = 12.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
                             Text(
-                                text = stringResource(R.string.people_scanning_title),
-                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.Center
+                                text = stringResource(
+                                    if (isScanningActive) R.string.people_scanning_title else R.string.people_scan_scheduled_title,
+                                ),
+                                style = OneUi.type.sectionHeader,
+                                color = c.onSurface,
+                                textAlign = TextAlign.Center,
                             )
-
-                            val scanSub = if (scanTotal > 0) {
-                                stringResource(
-                                    R.string.people_scanning_sub_counts,
-                                    scanProcessed,
-                                    scanTotal,
-                                    scanPending
-                                )
+                            val scanSub = if (isScanningActive) {
+                                if (scanTotal > 0) {
+                                    stringResource(R.string.people_scanning_sub_counts, scanProcessed, scanTotal, scanPending)
+                                } else {
+                                    stringResource(R.string.people_scanning_sub_idle)
+                                }
                             } else {
-                                stringResource(R.string.people_scanning_sub_idle)
+                                stringResource(R.string.people_scan_scheduled_sub, scanPending)
                             }
                             Text(
                                 text = scanSub,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = OneUi.type.body,
+                                color = c.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = SpacingTokens.L)
                             )
-
-                            LinearWavyProgressIndicator(
+                            LinearProgressIndicator(
                                 progress = { scanProgressFloat },
-                                wavelength = WavyProgressTokens.LinearWavelength,
-                                waveSpeed = WavyProgressTokens.CalmWaveSpeed,
                                 modifier = Modifier
-                                    .fillMaxWidth(0.7f)
-                                    .height(10.dp)
+                                    .fillMaxWidth(0.8f)
+                                    .height(6.dp),
+                                color = c.accent,
+                                trackColor = c.surfaceContainer,
+                                strokeCap = StrokeCap.Round,
                             )
-
-                            if (scanTotal > 0) {
-                                Text(
-                                    text = stringResource(
-                                        R.string.people_scan_progress_pct,
-                                        scanProcessed,
-                                        scanTotal,
-                                        (scanProgressFloat * 100).toInt()
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.primary
+                            if (!isScanningActive) {
+                                OneUiCapsuleButton(
+                                    text = stringResource(R.string.ai_btn_scan_faces_now),
+                                    onClick = {
+                                        requestNotificationPermission()
+                                        viewModel.startFaceIndexing(forceRescan = false)
+                                    },
                                 )
-                            }
-                        } else {
-                            Text(
-                                text = stringResource(R.string.people_scan_scheduled_title),
-                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.Center
-                            )
-
-                            Text(
-                                text = stringResource(R.string.people_scan_scheduled_sub, scanPending),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = SpacingTokens.L)
-                            )
-
-                            LinearWavyProgressIndicator(
-                                progress = { scanProgressFloat },
-                                wavelength = WavyProgressTokens.LinearWavelength,
-                                waveSpeed = WavyProgressTokens.IdleWaveSpeed,
-                                modifier = Modifier
-                                    .fillMaxWidth(0.7f)
-                                    .height(10.dp)
-                            )
-
-                            Text(
-                                text = stringResource(
-                                    R.string.people_scanned_pct,
-                                    scanProcessed,
-                                    scanTotal,
-                                    (scanProgressFloat * 100).toInt()
-                                ),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-
-                            FilledTonalButton(
-                                onClick = {
-                                    requestNotificationPermission()
-                                    viewModel.startFaceIndexing(forceRescan = false)
-                                },
-                                shape = ShapeFull
-                            ) {
-                                Text(stringResource(R.string.ai_btn_scan_faces_now))
                             }
                         }
                     }
                 }
             } else if (displayPeople.isEmpty() && searchQuery.isBlank() && !isScanning) {
-                if (allPeople.isNotEmpty() && minPhotosThreshold > 1) {
-                    // Filter empty state
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(SpacingTokens.XXL),
-                        contentAlignment = Alignment.Center
-                    ) {
+                item(key = "people_empty") {
+                    OneUiCardGroup(modifier = Modifier.padding(vertical = 12.dp)) {
                         Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(SpacingTokens.L)
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Surface(
-                                shape = ShapeFull,
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                modifier = Modifier.size(80.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_tune),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(IconSizeTokens.XL)
+                            when {
+                                allPeople.isNotEmpty() && minPhotosThreshold > 1 -> {
+                                    Text(
+                                        text = stringResource(R.string.people_no_threshold_title, minPhotosThreshold),
+                                        style = OneUi.type.sectionHeader,
+                                        color = c.onSurface,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.people_no_threshold_sub, allPeople.size, minPhotosThreshold),
+                                        style = OneUi.type.body,
+                                        color = c.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    OneUiCapsuleButton(
+                                        text = stringResource(R.string.people_show_all_faces, allPeople.size),
+                                        onClick = { minPhotosThreshold = 1 },
                                     )
                                 }
-                            }
-
-                            Text(
-                                text = stringResource(R.string.people_no_threshold_title, minPhotosThreshold),
-                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.Center
-                            )
-
-                            Text(
-                                text = stringResource(R.string.people_no_threshold_sub, allPeople.size, minPhotosThreshold),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = SpacingTokens.L)
-                            )
-
-                            FilledTonalButton(
-                                onClick = { minPhotosThreshold = 1 },
-                                shape = ShapeFull
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.people_show_all_faces, allPeople.size),
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            }
-                        }
-                    }
-                } else {
-                // Empty State
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(SpacingTokens.XXL),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(SpacingTokens.L),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (!isModelDownloaded) {
-                            if (isDownloadingModel) {
-                                Surface(
-                                    shape = ShapeFull,
-                                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                                    modifier = Modifier.size(80.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_download),
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                            modifier = Modifier.size(IconSizeTokens.XL)
-                                        )
-                                    }
-                                }
-
-                                Text(
-                                    text = stringResource(R.string.people_downloading_model_title),
-                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    textAlign = TextAlign.Center
-                                )
-
-                                Text(
-                                    text = stringResource(R.string.people_downloading_model_sub),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(horizontal = SpacingTokens.L)
-                                )
-
-                                LinearWavyProgressIndicator(
-                                    progress = { (modelDownloadProgress / 100f).coerceIn(0f, 1f) },
-                                    wavelength = WavyProgressTokens.LinearWavelength,
-                                    waveSpeed = WavyProgressTokens.CalmWaveSpeed,
-                                    modifier = Modifier
-                                        .fillMaxWidth(0.7f)
-                                        .height(10.dp)
-                                )
-
-                                Text(
-                                    text = "$modelDownloadProgress%",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-
-                                TextButton(
-                                    onClick = { viewModel.cancelFaceModelDownload() },
-                                    colors = ButtonDefaults.textButtonColors(
-                                        contentColor = MaterialTheme.colorScheme.error
-                                    )
-                                ) {
-                                    Text(stringResource(R.string.action_cancel))
-                                }
-                            } else {
-                                Surface(
-                                    shape = ShapeFull,
-                                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                                    modifier = Modifier.size(80.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_download),
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                            modifier = Modifier.size(IconSizeTokens.XL)
-                                        )
-                                    }
-                                }
-
-                                Text(
-                                    text = stringResource(R.string.people_model_required_title),
-                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    textAlign = TextAlign.Center
-                                )
-
-                                Text(
-                                    text = stringResource(R.string.people_model_required_sub),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(horizontal = SpacingTokens.L)
-                                )
-
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(SpacingTokens.S)
-                                ) {
-                                    FilledTonalButton(
-                                        onClick = { viewModel.startFaceModelDownload() },
-                                        shape = ShapeFull,
-                                        colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = MaterialTheme.colorScheme.primary,
-                                            contentColor = MaterialTheme.colorScheme.onPrimary
-                                        )
-                                    ) {
-                                        Icon(
-                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_download),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(IconSizeTokens.M)
-                                        )
-                                        Spacer(modifier = Modifier.width(SpacingTokens.S))
+                                !isUsingSiPeople && !isModelDownloaded -> {
+                                    if (isDownloadingModel) {
                                         Text(
-                                            text = stringResource(R.string.onboarding_face_download_btn),
-                                            style = MaterialTheme.typography.labelLarge
+                                            text = stringResource(R.string.people_downloading_model_title),
+                                            style = OneUi.type.sectionHeader,
+                                            color = c.onSurface,
+                                            textAlign = TextAlign.Center,
                                         )
-                                    }
-
-                                    if (onNavigateToSettings != null) {
-                                        OutlinedButton(
-                                            onClick = onNavigateToSettings,
-                                            shape = ShapeFull,
-                                            colors = ButtonDefaults.outlinedButtonColors(
-                                                contentColor = MaterialTheme.colorScheme.primary
-                                            )
-                                        ) {
-                                            Icon(
-                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_settings),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(IconSizeTokens.M)
-                                            )
-                                            Spacer(modifier = Modifier.width(SpacingTokens.S))
-                                            Text(
+                                        Text(
+                                            text = "$modelDownloadProgress%",
+                                            style = OneUi.type.chip,
+                                            color = c.accent,
+                                        )
+                                        OneUiTextButton(
+                                            text = stringResource(R.string.action_cancel),
+                                            onClick = { viewModel.cancelFaceModelDownload() },
+                                        )
+                                    } else {
+                                        Text(
+                                            text = stringResource(R.string.people_model_required_title),
+                                            style = OneUi.type.sectionHeader,
+                                            color = c.onSurface,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.people_model_required_sub),
+                                            style = OneUi.type.body,
+                                            color = c.onSurfaceVariant,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                        OneUiAccentButton(
+                                            text = stringResource(R.string.onboarding_face_download_btn),
+                                            onClick = { viewModel.startFaceModelDownload() },
+                                        )
+                                        if (onNavigateToSettings != null) {
+                                            OneUiTextButton(
                                                 text = stringResource(R.string.people_download_in_settings),
-                                                style = MaterialTheme.typography.labelLarge
+                                                onClick = onNavigateToSettings,
                                             )
                                         }
                                     }
                                 }
-                            }
-                        } else {
-                            Surface(
-                                shape = ShapeFull,
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.size(80.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
+                                else -> {
                                     Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_person),
+                                        painter = OneUiIcons.painter(OneUiIcons.People),
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.size(IconSizeTokens.XL)
+                                        tint = c.accent,
+                                        modifier = Modifier.size(48.dp),
                                     )
+                                    Text(
+                                        text = stringResource(R.string.people_empty_title),
+                                        style = OneUi.type.sectionHeader,
+                                        color = c.onSurface,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.people_empty_sub),
+                                        style = OneUi.type.body,
+                                        color = c.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    if (isUsingSiPeople) {
+                                        OneUiCapsuleButton(
+                                            text = "Refresh",
+                                            onClick = { viewModel.refreshSiPeople() },
+                                        )
+                                    } else {
+                                        OneUiCapsuleButton(
+                                            text = stringResource(R.string.ai_btn_scan_faces_now),
+                                            onClick = {
+                                                requestNotificationPermission()
+                                                onStartScan()
+                                            },
+                                        )
+                                    }
                                 }
-                            }
-
-                            Text(
-                                text = stringResource(R.string.people_empty_title),
-                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.Center
-                            )
-
-                            Text(
-                                text = stringResource(R.string.people_empty_sub),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = SpacingTokens.L)
-                            )
-
-                            FilledTonalButton(
-                                onClick = {
-                                    requestNotificationPermission()
-                                    onStartScan()
-                                },
-                                shape = ShapeFull,
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_refresh),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(IconSizeTokens.M)
-                                )
-                                Spacer(modifier = Modifier.width(SpacingTokens.S))
-                                Text(
-                                    text = stringResource(R.string.ai_btn_scan_faces_now),
-                                    style = MaterialTheme.typography.labelLarge
-                                )
                             }
                         }
                     }
                 }
-            }
-        } else {
-            // People Grid with Pinch-to-Zoom
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .peopleGridPinchZoom(
-                            gridCellsCount = effectiveGridCols,
-                            onGridCountChange = { newCols ->
-                                val clamped = (newCols - peopleColumnBoost).coerceIn(2, 5)
-                                gridCols = clamped
-                                viewModel.updatePeopleGridCellsCount(clamped)
-                            },
-                            isSelectionMode = isSelectionMode,
-                            haptic = haptic,
-                            onPinchScaleChange = { scale ->
-                                isPinching = true
-                                pinchScaleScope.launch {
-                                    livePinchScaleAnim.snapTo(scale.coerceIn(0.75f, 1.30f))
-                                }
-                            },
-                            onPinchEnd = {
-                                pinchScaleScope.launch {
-                                    livePinchScaleAnim.animateTo(
-                                        targetValue = 1f,
-                                        animationSpec = spring(
-                                            dampingRatio = 0.80f,
-                                            stiffness = Spring.StiffnessMediumLow
-                                        )
-                                    )
-                                    isPinching = false
-                                }
-                            }
-                        )
-                ) {
-                    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-                    val (edgePadF, colGapF) = computePersonGridSpacingDp(effectiveGridCols)
-                    val edgePad = edgePadF.dp
-                    val colGap = colGapF.dp
-                    val rowGap = if (effectiveGridCols <= 3) 18.dp else 14.dp
-                    LazyVerticalGrid(
-                        state = gridState,
-                        columns = GridCells.Fixed(effectiveGridCols),
-                        contentPadding = PaddingValues(
-                            start = edgePad,
-                            end = edgePad,
-                            top = 12.dp,
-                            bottom = if (isSelectionMode) 104.dp else 24.dp
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(colGap),
-                        verticalArrangement = Arrangement.spacedBy(rowGap),
+            } else {
+                val (_, colGapF) = computePersonGridSpacingDp(effectiveGridCols)
+                val colGap = colGapF.dp
+                items(
+                    items = peopleRows,
+                    key = { row -> "people_row_${row.first().id}" },
+                ) { rowPeople ->
+                    Row(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .fillMaxWidth()
+                            .padding(bottom = colGap)
                             .graphicsLayer {
                                 scaleX = livePinchScaleAnim.value
                                 scaleY = livePinchScaleAnim.value
                                 transformOrigin = TransformOrigin.Center
-                            }
+                            },
+                        horizontalArrangement = Arrangement.spacedBy(colGap),
                     ) {
-                        items(
-                            items = displayPeople,
-                            key = { "person_grid_${it.id}" }
-                        ) { person ->
+                        rowPeople.forEach { person ->
                             val isSelected = selectedIds.contains(person.id)
-
                             PersonGridCard(
                                 person = person,
                                 gridCols = effectiveGridCols,
@@ -1413,66 +898,162 @@ fun PeopleScreen(
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     viewModel.toggleSelectPerson(person.id)
                                 },
-                                onAddName = {
-                                    namingPerson = person
-                                }
+                                onAddName = { namingPerson = person },
+                                modifier = Modifier.weight(1f),
                             )
                         }
+                        repeat(effectiveGridCols - rowPeople.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
                     }
-
-                    com.inferno.gallery.ui.components.ExpressiveScrollBar(
-                        gridState = gridState,
-                        totalItemsCount = displayPeople.size,
-                        labelProvider = { index ->
-                            displayPeople.getOrNull(index)?.name?.takeIf { it.isNotBlank() }
-                        },
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .padding(vertical = SpacingTokens.S)
-                    )
                 }
             }
         }
-    }
 
-    // Floating Multi-Select Action Dock for People (Merge / Favorite / Hide / Not a face)
-    val selectedPeopleList = remember(displayPeople, selectedIds) {
-        displayPeople.filter { selectedIds.contains(it.id) }
-    }
-    AnimatedVisibility(
-        visible = isSelectionMode && selectedPeopleList.isNotEmpty(),
-        enter = slideInVertically(tween(200)) { it } + fadeIn(tween(160)),
-        exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(140)),
-        modifier = Modifier
-            .align(Alignment.BottomCenter)
-            .padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp)
-    ) {
-        val canMerge = selectedPeopleList.size >= 2
-        val anyNotFav = selectedPeopleList.any { !it.isFavorite }
-
-        Surface(
-            shape = ShapeFull,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
-            shadowElevation = 2.dp,
+        // Top-Start floating glass back / cancel-selection button
+        Box(
             modifier = Modifier
-                .padding(horizontal = 16.dp)
-                .fillMaxWidth()
-                .widthIn(max = 400.dp)
+                .align(Alignment.TopStart)
+                .statusBarsPadding()
+                .padding(top = OneUiDimens.TopPillTopOffset, start = OneUiDimens.TopPillEndMargin)
+                .size(OneUiDimens.TopPillHeight)
+                .oneUiGlass(hazeState, CircleShape)
+                .recoilClickable(RecoilKind.Button, CircleShape) {
+                    if (isSelectionMode) viewModel.clearSelection() else onBack()
+                },
+            contentAlignment = Alignment.Center,
         ) {
+            Icon(
+                painter = OneUiIcons.painter(if (isSelectionMode) OneUiIcons.Close else OneUiIcons.Back),
+                contentDescription = stringResource(
+                    if (isSelectionMode) R.string.cd_clear_selection else R.string.cd_back,
+                ),
+                tint = c.onSurface,
+                modifier = Modifier.size(OneUiDimens.IconSize),
+            )
+        }
+
+        // Overflow menu anchored top-end
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = OneUiDimens.TopPillTopOffset + OneUiDimens.TopPillHeight + 4.dp, end = OneUiDimens.TopPillEndMargin),
+        ) {
+            val selectIcon = OneUiIcons.painter(OneUiIcons.Check)
+            val filterIcon = OneUiIcons.painter(OneUiIcons.Filter)
+            val peopleIcon = OneUiIcons.painter(OneUiIcons.People)
+            val refreshMenuIcon = OneUiIcons.painter(OneUiIcons.Refresh)
+            val menuItems = buildList {
+                if (displayPeople.isNotEmpty()) {
+                    add(
+                        OneUiMenuItem(
+                            label = stringResource(R.string.people_select_action),
+                            icon = selectIcon,
+                            onClick = { viewModel.enterSelectionMode() },
+                        ),
+                    )
+                }
+                if (pendingSuggestions.isNotEmpty()) {
+                    add(
+                        OneUiMenuItem(
+                            label = if (isMergeCardDismissedByUser) {
+                                stringResource(R.string.people_menu_show_suggestions, pendingSuggestions.size)
+                            } else {
+                                stringResource(R.string.people_menu_hide_suggestions)
+                            },
+                            icon = peopleIcon,
+                            onClick = { viewModel.setMergeCardDismissed(!isMergeCardDismissedByUser) },
+                        ),
+                    )
+                }
+                if (!isUsingSiPeople) {
+                    add(
+                        OneUiMenuItem(
+                            label = stringResource(R.string.people_find_more_matches),
+                            icon = refreshMenuIcon,
+                            enabled = !isFindingMoreMatches,
+                            onClick = {
+                                viewModel.findMoreMergeSuggestions { addedCount ->
+                                    val message = if (addedCount > 0) {
+                                        resources.getString(R.string.people_more_matches_found, addedCount)
+                                    } else {
+                                        resources.getString(R.string.people_no_more_matches)
+                                    }
+                                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                        ),
+                    )
+                }
+                add(
+                    OneUiMenuItem(
+                        label = if (minPhotosThreshold > 1) {
+                            stringResource(R.string.people_filter_count_active, minPhotosThreshold)
+                        } else {
+                            stringResource(R.string.people_filter_count)
+                        },
+                        icon = filterIcon,
+                        onClick = { showFilterSheet = true },
+                    ),
+                )
+                add(
+                    OneUiMenuItem(
+                        label = stringResource(R.string.people_hide_show_faces),
+                        icon = peopleIcon,
+                        onClick = { showHideShowSheet = true },
+                    ),
+                )
+                if (ignoredFacesCount > 0 && !isUsingSiPeople) {
+                    add(
+                        OneUiMenuItem(
+                            label = stringResource(R.string.people_reset_ignored_menu, ignoredFacesCount),
+                            icon = refreshMenuIcon,
+                            onClick = { showResetIgnoredDialog = true },
+                        ),
+                    )
+                }
+            }
+            OneUiPopupMenu(
+                expanded = showMenu,
+                onDismissRequest = { showMenu = false },
+                items = menuItems,
+                hazeState = hazeState,
+            )
+        }
+
+        // Floating glass multi-select action pill
+        val selectedPeopleList = remember(displayPeople, selectedIds) {
+            displayPeople.filter { selectedIds.contains(it.id) }
+        }
+        AnimatedVisibility(
+            visible = isSelectionMode && selectedPeopleList.isNotEmpty(),
+            enter = slideInVertically(tween(OneUiDuration.Default, easing = OneUiEasing.Default)) { it } +
+                fadeIn(tween(OneUiDuration.Short)),
+            exit = slideOutVertically(tween(OneUiDuration.PopupExit, easing = OneUiEasing.Exit)) { it } +
+                fadeOut(tween(OneUiDuration.Short)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp),
+        ) {
+            val canMerge = selectedPeopleList.size >= 2
+            val anyNotFav = selectedPeopleList.any { !it.isFavorite }
+
             Row(
                 modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .widthIn(max = 380.dp)
                     .fillMaxWidth()
+                    .oneUiGlass(hazeState, CircleShape)
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 PeopleSelectionDockAction(
                     iconRes = R.drawable.ic_ms_merge,
                     label = stringResource(R.string.people_merge_action),
                     enabled = canMerge,
-                    tint = if (canMerge) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+                    tint = if (canMerge) c.accent else c.onSurfaceVariant.copy(alpha = 0.4f),
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         if (selectedPeopleList.size == 2) {
@@ -1481,16 +1062,15 @@ fun PeopleScreen(
                             batchMergeList = selectedPeopleList
                         }
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
                 )
 
                 PeopleSelectionDockAction(
                     iconRes = if (anyNotFav) R.drawable.ic_ms_star else R.drawable.ic_ms_star_filled,
                     label = stringResource(
-                        if (anyNotFav) R.string.people_favorite_action else R.string.people_unfavorite_action
+                        if (anyNotFav) R.string.people_favorite_action else R.string.people_unfavorite_action,
                     ),
-                    tint = if (!anyNotFav) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurface,
+                    tint = if (!anyNotFav) c.accent else c.onSurface,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         selectedPeopleList.forEach { p ->
@@ -1500,34 +1080,35 @@ fun PeopleScreen(
                         }
                         viewModel.clearSelection()
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
                 )
 
                 PeopleSelectionDockAction(
                     iconRes = R.drawable.ic_ms_visibility_off,
                     label = stringResource(R.string.people_hide_action),
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = c.onSurface,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         selectedIds.forEach { viewModel.hidePerson(it) }
                         viewModel.clearSelection()
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
                 )
 
-                PeopleSelectionDockAction(
-                    iconRes = R.drawable.ic_ms_delete,
-                    label = stringResource(R.string.people_not_a_face),
-                    tint = MaterialTheme.colorScheme.error,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        showNotFaceConfirmDialog = true
-                    },
-                    modifier = Modifier.weight(1f)
-                )
+                if (!isUsingSiPeople) {
+                    PeopleSelectionDockAction(
+                        iconRes = R.drawable.ic_ms_delete,
+                        label = stringResource(R.string.people_not_a_face),
+                        tint = c.negative,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showNotFaceConfirmDialog = true
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
-    }
     }
 }
 
@@ -1535,32 +1116,32 @@ fun PeopleScreen(
 private fun PeopleSelectionDockAction(
     iconRes: Int,
     label: String,
-    tint: androidx.compose.ui.graphics.Color,
+    tint: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
 ) {
     Column(
         modifier = modifier
-            .clip(ShapeFull)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clip(CircleShape)
+            .recoilClickable(RecoilKind.Button, CircleShape, enabled = enabled, onClick = onClick)
             .padding(vertical = 8.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp)
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Icon(
-            imageVector = ImageVector.vectorResource(iconRes),
+            imageVector = ImageVector.vectorResource(iconRes), // ONEUI-FALLBACK: people_dock
             contentDescription = label,
             tint = tint,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(20.dp),
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+            style = OneUi.type.navLabel.copy(fontWeight = FontWeight.Medium),
             color = tint,
             maxLines = 1,
             softWrap = false,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -1574,200 +1155,171 @@ private fun PersonGridCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onAddName: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
+    val c = OneUi.colors
+    val cardShape = RoundedCornerShape(20.dp)
     val interactionSource = remember { MutableInteractionSource() }
+    var isPressed by remember { mutableStateOf(false) }
+    LaunchedEffect(interactionSource) {
+        interactionSource.interactions.collect { interaction ->
+            when (interaction) {
+                is androidx.compose.foundation.interaction.PressInteraction.Press -> isPressed = true
+                is androidx.compose.foundation.interaction.PressInteraction.Release,
+                is androidx.compose.foundation.interaction.PressInteraction.Cancel,
+                -> isPressed = false
+            }
+        }
+    }
+    val recoilScale = rememberRecoilScale(pressed = isPressed, kind = RecoilKind.Card)
     val selectedScale by animateFloatAsState(
-        targetValue = if (isSelected) 0.94f else 1f,
-        animationSpec = tween(durationMillis = 160),
-        label = "personCardScale"
+        targetValue = if (isSelected) 0.95f else 1f,
+        animationSpec = tween(OneUiDuration.Short, easing = OneUiEasing.Default),
+        label = "personCardScale",
     )
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
+    Box(
         modifier = modifier
-            .fillMaxWidth()
+            .aspectRatio(86f / 104f)
             .graphicsLayer {
-                scaleX = selectedScale
-                scaleY = selectedScale
+                val combined = recoilScale * selectedScale
+                scaleX = combined
+                scaleY = combined
             }
-            .pressScale(pressedScale = 0.96f, interactionSource = interactionSource)
+            .clip(cardShape)
+            .background(c.surfaceContainer)
+            .then(
+                if (isSelected) Modifier.border(BorderStroke(2.5.dp, c.accent), cardShape)
+                else Modifier,
+            )
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick,
-                onLongClick = onLongClick
-            )
+                onLongClick = onLongClick,
+            ),
     ) {
+        PersonAvatarImage(
+            coverCropPath = person.coverCropPath,
+            personName = person.name,
+            contentDescription = person.name ?: stringResource(R.string.person_fallback),
+            fallbackIconSize = if (gridCols <= 3) 34.dp else 26.dp,
+            requestSizePx = 320,
+        )
+
+        if (isSelected) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.24f)),
+            )
+        }
+
+        // Soft bottom scrim + centered name & count (Samsung Gallery portrait card style)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f)
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = if (isSelected) BorderStroke(2.5.dp, MaterialTheme.colorScheme.primary) else null,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(CircleShape)
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    val coverFile = person.coverCropPath?.let { File(it) }
-                    if (coverFile != null && coverFile.exists()) {
-                        AsyncImage(
-                            model = coverFile,
-                            contentDescription = person.name ?: stringResource(R.string.person_fallback),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.surfaceContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (!person.name.isNullOrBlank()) {
-                                Text(
-                                    text = person.name.take(1).uppercase(),
-                                    style = if (gridCols <= 3) MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Medium)
-                                    else MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_person),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(if (gridCols <= 3) IconSizeTokens.XL else IconSizeTokens.L)
-                                )
-                            }
-                        }
-                    }
-
-                    // Subtle neutral dim when selected
-                    if (isSelected) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.24f))
-                        )
-                    }
-                }
-            }
-
-            // Bottom-end favorite star badge nestled on the circle rim
-            if (person.isFavorite && !isSelectionMode) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(if (gridCols <= 3) 2.dp else 0.dp)
-                        .size(if (gridCols <= 3) 24.dp else 20.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_star_filled),
-                        contentDescription = stringResource(R.string.cd_favorite),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(if (gridCols <= 3) 13.dp else 11.dp)
-                    )
-                }
-            }
-
-            // Top-end selection check / ring in selection mode
-            if (isSelectionMode) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(if (gridCols <= 3) 2.dp else 0.dp)
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (isSelected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
-                        )
-                        .border(
-                            width = 1.5.dp,
-                            color = if (isSelected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.outline,
-                            shape = CircleShape
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.78f),
                         ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (isSelected) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check),
-                            contentDescription = stringResource(R.string.cd_selected),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(13.dp)
+                    ),
+                )
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (!person.name.isNullOrBlank()) {
+                    Text(
+                        text = person.name,
+                        style = OneUi.type.caption.copy(
+                            fontSize = if (gridCols <= 3) 13.sp else 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = OneUiGray.G01,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.48f))
+                            .clickable {
+                                if (isSelectionMode) onClick() else onAddName()
+                            }
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.people_name_short),
+                            style = OneUi.type.navLabel.copy(fontWeight = FontWeight.SemiBold),
+                            color = OneUiGray.G01,
+                            maxLines = 1,
                         )
                     }
                 }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(if (gridCols <= 3) 8.dp else 6.dp))
-
-        if (!person.name.isNullOrBlank()) {
-            Text(
-                text = person.name,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontSize = if (gridCols <= 3) 13.5.sp else 11.5.sp,
-                    fontWeight = FontWeight.Medium
-                ),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.dp)
-            )
-        } else {
-            Surface(
-                shape = ShapeFull,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .clip(ShapeFull)
-                    .clickable {
-                        if (isSelectionMode) onClick() else onAddName()
-                    }
-            ) {
-                Text(
-                    text = stringResource(R.string.people_name_short),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = if (gridCols <= 3) 11.5.sp else 10.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(
-                        horizontal = if (gridCols <= 3) 10.dp else 8.dp,
-                        vertical = if (gridCols <= 3) 3.dp else 2.dp
-                    )
+                PersonPhotoCountText(
+                    count = person.faceCount,
+                    baseFontSizeSp = initialPhotoCountFontSp(gridCols),
+                    color = OneUiGray.G01.copy(alpha = 0.82f),
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(2.dp))
+        // Top-end favorite star badge
+        if (person.isFavorite && !isSelectionMode) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = OneUiIcons.painter(OneUiIcons.CollectionsFilled),
+                    contentDescription = stringResource(R.string.cd_favorite),
+                    tint = c.accent,
+                    modifier = Modifier.size(13.dp),
+                )
+            }
+        }
 
-        PersonPhotoCountText(
-            count = person.faceCount,
-            baseFontSizeSp = initialPhotoCountFontSp(gridCols)
-        )
+        // Top-end selection check badge
+        if (isSelectionMode) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(if (isSelected) c.accent else Color.Black.copy(alpha = 0.4f))
+                    .border(1.5.dp, OneUiGray.G01, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isSelected) {
+                    Icon(
+                        painter = OneUiIcons.painter(OneUiIcons.Check),
+                        contentDescription = stringResource(R.string.cd_selected),
+                        tint = OneUiGray.G01,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
 /**
  * Smooth two-finger pinch-to-zoom gesture detector for People grid.
- * Spreading fingers decreases columns (zooms in: 5 -> 4 -> 3 -> 2),
- * pinching fingers increases columns (zooms out: 2 -> 3 -> 4 -> 5).
  */
 internal fun Modifier.peopleGridPinchZoom(
     gridCellsCount: Int,
@@ -1775,7 +1327,7 @@ internal fun Modifier.peopleGridPinchZoom(
     isSelectionMode: Boolean,
     haptic: HapticFeedback,
     onPinchScaleChange: (scale: Float) -> Unit,
-    onPinchEnd: () -> Unit
+    onPinchEnd: () -> Unit,
 ): Modifier = composed {
     val currentGridCount by rememberUpdatedState(gridCellsCount)
     val currentOnGridCountChange by rememberUpdatedState(onGridCountChange)
@@ -1800,7 +1352,6 @@ internal fun Modifier.peopleGridPinchZoom(
 
                     if (pressedChanges.size >= 2) {
                         pinchActive = true
-                        // Intercept immediately so LazyVerticalGrid scroll and card clicks don't fire
                         event.changes.forEach { it.consume() }
 
                         val p1 = pressedChanges[0]
@@ -1817,7 +1368,6 @@ internal fun Modifier.peopleGridPinchZoom(
                                     currentOnPinchScaleChange(accumulatedScale)
 
                                     val now = System.currentTimeMillis()
-                                    // Spreading fingers -> fewer columns (zooms in: e.g. 5 -> 4 -> 3 -> 2)
                                     if (accumulatedScale >= 1.15f && now - lastChangeTime > 240L) {
                                         val currentCols = currentGridCount
                                         if (currentCols > 2) {
@@ -1827,9 +1377,7 @@ internal fun Modifier.peopleGridPinchZoom(
                                             accumulatedScale = 1.0f
                                             currentOnPinchScaleChange(1.0f)
                                         }
-                                    }
-                                    // Pinching fingers together -> more columns (zooms out: e.g. 2 -> 3 -> 4 -> 5)
-                                    else if (accumulatedScale <= 0.85f && now - lastChangeTime > 240L) {
+                                    } else if (accumulatedScale <= 0.85f && now - lastChangeTime > 240L) {
                                         val currentCols = currentGridCount
                                         if (currentCols < 5) {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1843,7 +1391,6 @@ internal fun Modifier.peopleGridPinchZoom(
                             }
                         }
                     } else if (pinchActive) {
-                        // While lifting fingers after pinch, consume until all fingers are up to prevent flinging
                         event.changes.forEach { it.consume() }
                     }
                 } while (event.changes.any { it.pressed })
@@ -1861,47 +1408,46 @@ private fun FilterCountSheet(
     currentThreshold: Int,
     allPeople: List<PersonEntity>,
     onDismissRequest: () -> Unit,
-    onApplyThreshold: (Int) -> Unit
+    onApplyThreshold: (Int) -> Unit,
 ) {
+    val c = OneUi.colors
     val presets = listOf(1, 2, 3, 5, 10)
     var tempThreshold by remember { mutableIntStateOf(currentThreshold) }
     val matchedCount = remember(allPeople, tempThreshold) {
         allPeople.count {
             it.faceCount > 0 && (
                 tempThreshold <= 1 ||
-                it.faceCount >= tempThreshold ||
-                !it.name.isNullOrBlank() ||
-                it.isFavorite
-            )
+                    it.faceCount >= tempThreshold ||
+                    !it.name.isNullOrBlank() ||
+                    it.isFavorite
+                )
         }
     }
     val hiddenCount = (allPeople.size - matchedCount).coerceAtLeast(0)
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = c.background,
+        dragHandle = { OneUiSheetHandle() },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = stringResource(R.string.people_filter_sheet_title),
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface
+                        style = OneUi.type.subpageTitle,
+                        color = c.onSurface,
                     )
                     Text(
                         text = if (tempThreshold <= 1) {
@@ -1909,95 +1455,74 @@ private fun FilterCountSheet(
                         } else {
                             stringResource(R.string.people_filter_showing_matched, matchedCount, hiddenCount)
                         },
-                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = OneUi.type.listSecondary.copy(fontFeatureSettings = "tnum"),
+                        color = c.onSurfaceVariant,
                     )
                 }
-                FilledTonalIconButton(
-                    onClick = onDismissRequest,
-                    modifier = Modifier.size(36.dp),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(c.surfaceContainer)
+                        .recoilClickable(RecoilKind.Button, CircleShape, onClick = onDismissRequest),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
+                        painter = OneUiIcons.painter(OneUiIcons.Close),
                         contentDescription = stringResource(R.string.cd_close),
-                        modifier = Modifier.size(18.dp)
+                        tint = c.onSurface,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
 
-            // Single crisp M3E preset selector row (replaces redundant 20-dot slider + info box + clipped chips)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 presets.forEach { preset ->
                     val selected = tempThreshold == preset
-                    Surface(
-                        onClick = { tempThreshold = preset },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainer,
-                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                        else MaterialTheme.colorScheme.onSurface,
+                    Box(
                         modifier = Modifier
                             .weight(1f)
                             .height(40.dp)
+                            .clip(CircleShape)
+                            .background(if (selected) c.accent else c.surface)
+                            .recoilClickable(RecoilKind.Button, CircleShape) { tempThreshold = preset },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = if (preset == 1) {
-                                    stringResource(R.string.people_filter_preset_all)
-                                } else {
-                                    stringResource(R.string.people_filter_preset_n, preset)
-                                },
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.Medium,
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                maxLines = 1
-                            )
-                        }
+                        Text(
+                            text = if (preset == 1) {
+                                stringResource(R.string.people_filter_preset_all)
+                            } else {
+                                stringResource(R.string.people_filter_preset_n, preset)
+                            },
+                            style = OneUi.type.chip.copy(fontFeatureSettings = "tnum"),
+                            color = if (selected) OneUiGray.G01 else c.onSurface,
+                            maxLines = 1,
+                        )
                     }
                 }
             }
 
             Text(
                 text = stringResource(R.string.people_filter_named_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = OneUi.type.listSecondary,
+                color = c.onSurfaceVariant,
             )
 
-            Button(
+            OneUiAccentButton(
+                text = if (tempThreshold <= 1) {
+                    stringResource(R.string.people_show_all_faces, allPeople.size)
+                } else {
+                    stringResource(R.string.people_filter_apply_n, tempThreshold, matchedCount)
+                },
                 onClick = {
                     onApplyThreshold(tempThreshold)
                     onDismissRequest()
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp),
-                shape = ShapeFull,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            ) {
-                Text(
-                    text = if (tempThreshold <= 1) {
-                        stringResource(R.string.people_show_all_faces, allPeople.size)
-                    } else {
-                        stringResource(R.string.people_filter_apply_n, tempThreshold, matchedCount)
-                    },
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.Medium,
-                        fontFeatureSettings = "tnum"
-                    )
-                )
-            }
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
-

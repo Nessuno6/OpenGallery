@@ -1,19 +1,14 @@
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
-
 package com.inferno.gallery.ui.theme
 
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -23,31 +18,113 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import com.materialkolor.PaletteStyle
-import com.materialkolor.dynamicColorScheme
+import com.inferno.gallery.ui.oneui.OneUiDarkColors
+import com.inferno.gallery.ui.oneui.OneUiEasing
+import com.inferno.gallery.ui.oneui.OneUiGray
+import com.inferno.gallery.ui.oneui.OneUiLightColors
+import com.inferno.gallery.ui.oneui.OneUiTheme
 import kotlinx.coroutines.delay
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  PhotonGalleryTheme — Flagship M3 Expressive Theme Engine for Photon Gallery
+//  PhotonGalleryTheme — Pure Samsung One UI 9 Theme Engine for Open Gallery
 //
-//  • Dynamic 13-tone tonal palette generation via material-kolor with PaletteStyle.TonalSpot.
-//  • When dynamicColor is true on Android 12+: derives the seed color from system wallpaper.
-//  • When a curated palette preset is active: derives the seed color from the selected palette.
-//  • Full 5-level surface container hierarchy:
-//    - Canvas / scaffold background: surface & background
-//    - Recessed / grouping cards: surfaceContainerLow
-//    - Standard cards / items: surfaceContainer
-//    - Elevated dialogs / sheets: surfaceContainerHigh
-//    - Floating badges / chips: surfaceContainerHighest
-//  • AMOLED dark mode: pure Color.Black canvas while surfaceContainer & surfaceContainerHigh
-//    retain distinct tinted dark tones so cards stand out cleanly above OLED pitch black.
-//  • Fully memoized typography, photon colors, and harmonized colors for zero frame drops.
+//  • Zero Material 3 Expressive / Monet blue-tinted backgrounds or cards.
+//  • Every M3 surface & container slot maps strictly to Samsung's One UI 9 gray scale:
+//    - Light: bg #F3F3F5, card #FCFCFF, containers #E9E9EC / #E4E4E7, text #010102
+//    - Dark:  bg #010102 (true black), card #17171A, containers #252528 / #3A3A3D, text #FCFCFF
+//  • Accent blue (#387AFF light / #528BFF dark) is used strictly in accent slots.
+//  • surfaceTint = Color.Transparent so M3 tonal elevation never tints surfaces.
 // ─────────────────────────────────────────────────────────────────────────────
 
+internal fun buildOneUiM3ColorScheme(
+    darkTheme: Boolean,
+    accentColor: Color = if (darkTheme) OneUiDarkColors.accent else OneUiLightColors.accent,
+): ColorScheme {
+    val oneUi = if (darkTheme) OneUiDarkColors else OneUiLightColors
+    return if (darkTheme) {
+        darkColorScheme(
+            primary = accentColor,
+            onPrimary = OneUiGray.G01,
+            primaryContainer = OneUiGray.G90,          // #252528 neutral container (no M3E blue tint)
+            onPrimaryContainer = OneUiGray.G01,
+            inversePrimary = OneUiLightColors.accent,
+            secondary = OneUiGray.G40,
+            onSecondary = OneUiGray.G100,
+            secondaryContainer = OneUiGray.G90,        // #252528 neutral container
+            onSecondaryContainer = OneUiGray.G01,
+            tertiary = accentColor,
+            onTertiary = OneUiGray.G01,
+            tertiaryContainer = OneUiGray.G90,         // #252528 neutral container
+            onTertiaryContainer = OneUiGray.G01,
+            background = OneUiGray.G100,               // #010102 true black
+            onBackground = OneUiGray.G01,              // #FCFCFF
+            surface = OneUiGray.G100,                  // #010102 page canvas
+            onSurface = OneUiGray.G01,                 // #FCFCFF
+            surfaceVariant = OneUiGray.G90,            // #252528
+            onSurfaceVariant = OneUiGray.G40,          // #A3A3A7
+            surfaceTint = Color.Transparent,           // disable M3 tonal elevation tinting
+            inverseSurface = OneUiGray.G01,
+            inverseOnSurface = OneUiGray.G100,
+            error = oneUi.negative,                    // #FF6B61
+            onError = OneUiGray.G100,
+            errorContainer = OneUiGray.G90,
+            onErrorContainer = oneUi.negative,
+            outline = OneUiGray.G70,                   // #4D4D52
+            outlineVariant = oneUi.divider,            // 10% white hairline
+            scrim = oneUi.scrim,
+            surfaceBright = OneUiGray.G80,             // #3A3A3D
+            surfaceDim = OneUiGray.G100,               // #010102
+            surfaceContainerLowest = OneUiGray.G100,   // #010102
+            surfaceContainerLow = OneUiGray.G95,       // #17171A flat card
+            surfaceContainer = OneUiGray.G95,          // #17171A flat card
+            surfaceContainerHigh = OneUiGray.G90,      // #252528 elevated neutral
+            surfaceContainerHighest = OneUiGray.G80,   // #3A3A3D tonal button / pill base
+        )
+    } else {
+        lightColorScheme(
+            primary = accentColor,
+            onPrimary = OneUiGray.G01,
+            primaryContainer = OneUiGray.G15,          // #E4E4E7 neutral container (no M3E blue tint)
+            onPrimaryContainer = OneUiGray.G100,
+            inversePrimary = OneUiDarkColors.accent,
+            secondary = OneUiGray.G60,
+            onSecondary = OneUiGray.G01,
+            secondaryContainer = OneUiGray.G10,        // #E9E9EC neutral container
+            onSecondaryContainer = OneUiGray.G100,
+            tertiary = accentColor,
+            onTertiary = OneUiGray.G01,
+            tertiaryContainer = OneUiGray.G15,         // #E4E4E7 neutral container
+            onTertiaryContainer = OneUiGray.G100,
+            background = OneUiGray.G05,                // #F3F3F5 page background
+            onBackground = OneUiGray.G100,             // #010102
+            surface = OneUiGray.G05,                   // #F3F3F5 page canvas
+            onSurface = OneUiGray.G100,                // #010102
+            surfaceVariant = OneUiGray.G10,            // #E9E9EC
+            onSurfaceVariant = OneUiGray.G60,          // #636368
+            surfaceTint = Color.Transparent,           // disable M3 tonal elevation tinting
+            inverseSurface = OneUiGray.G80,
+            inverseOnSurface = OneUiGray.G01,
+            error = oneUi.negative,                    // #E8453C
+            onError = OneUiGray.G01,
+            errorContainer = OneUiGray.G10,
+            onErrorContainer = oneUi.negative,
+            outline = OneUiGray.G20,                   // #CCCCCE
+            outlineVariant = oneUi.divider,            // 8% black hairline
+            scrim = oneUi.scrim,
+            surfaceBright = OneUiGray.G01,             // #FCFCFF
+            surfaceDim = OneUiGray.G10,                // #E9E9EC
+            surfaceContainerLowest = OneUiGray.G01,    // #FCFCFF
+            surfaceContainerLow = OneUiGray.G01,       // #FCFCFF flat card
+            surfaceContainer = OneUiGray.G01,          // #FCFCFF flat card
+            surfaceContainerHigh = OneUiGray.G10,      // #E9E9EC subtle neutral container
+            surfaceContainerHighest = OneUiGray.G15,   // #E4E4E7 tonal button / input container
+        )
+    }
+}
+
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun PhotonGalleryTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -62,81 +139,30 @@ fun PhotonGalleryTheme(
     motionStyle: String = "expressive",
     content: @Composable () -> Unit,
 ) {
-    val context = LocalContext.current
-
-    // Memoize the target color scheme to prevent re-querying system resources on arbitrary recompositions
-    val targetColorScheme: ColorScheme = remember(darkTheme, dynamicColor, colorPresetName, paletteStyleName, appSeedColor, useAmoledBlack, context) {
-        val useDynamic = (dynamicColor || colorPresetName == "dynamic") &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            (colorPresetName == "dynamic" || dynamicColor) &&
-            (colorPresetName != "custom")
-
-        val baseScheme: ColorScheme = if (useDynamic) {
-            // Official Stock Material 3 Monet engine directly from Android OS framework
-            if (darkTheme) {
-                dynamicDarkColorScheme(context)
-            } else {
-                dynamicLightColorScheme(context)
-            }
-        } else {
-            val seedColor: Color = if (colorPresetName == "custom" && appSeedColor != -1) {
-                Color(appSeedColor)
-            } else {
-                val palette = ThemePalettes.getById(colorPresetName)
-                palette.seedColor
-            }
-
-            val resolvedStyle = try {
-                val style = PaletteStyle.valueOf(paletteStyleName)
-                if (style == PaletteStyle.Expressive) PaletteStyle.TonalSpot else style
-            } catch (e: Exception) {
-                PaletteStyle.TonalSpot
-            }
-
-            val effectiveSeed = if (resolvedStyle == PaletteStyle.Monochrome) Color.Gray else seedColor
-
-            dynamicColorScheme(
-                seedColor = effectiveSeed,
-                isDark = darkTheme,
-                isAmoled = false,
-                style = resolvedStyle,
-            )
-        }
-
-        if (darkTheme && useAmoledBlack) {
-            baseScheme.copy(
-                background = Color.Black,
-                surface = Color.Black,
-                surfaceDim = Color.Black,
-                surfaceBright = baseScheme.surfaceBright,
-                surfaceContainerLowest = Color.Black,
-                surfaceContainerLow = baseScheme.surfaceContainerLow,
-                surfaceContainer = baseScheme.surfaceContainer,
-                surfaceContainerHigh = baseScheme.surfaceContainerHigh,
-                surfaceContainerHighest = baseScheme.surfaceContainerHighest,
-                surfaceVariant = baseScheme.surfaceVariant,
-            )
-        } else {
-            baseScheme.copy(
-                background = baseScheme.surface,
-            )
+    val oneUiAccent = if (darkTheme) OneUiDarkColors.accent else OneUiLightColors.accent
+    val resolvedAccent = remember(darkTheme, colorPresetName, appSeedColor, oneUiAccent) {
+        when {
+            colorPresetName == "custom" && appSeedColor != -1 -> Color(appSeedColor)
+            colorPresetName == "dynamic" || colorPresetName == "default_blue" -> oneUiAccent
+            else -> ThemePalettes.getById(colorPresetName).seedColor
         }
     }
 
-    // Track theme mode and palette switches to run animated scheme transitions without thrashing
+    val targetColorScheme = remember(darkTheme, resolvedAccent) {
+        buildOneUiM3ColorScheme(darkTheme = darkTheme, accentColor = resolvedAccent)
+    }
+
     var previousDarkTheme by remember { mutableStateOf(darkTheme) }
-    var previousColorPreset by remember { mutableStateOf(colorPresetName) }
-    var previousDynamicColor by remember { mutableStateOf(dynamicColor) }
+    var previousAccent by remember { mutableStateOf(resolvedAccent) }
     var isThemeAnimating by remember { mutableStateOf(false) }
 
-    LaunchedEffect(darkTheme, colorPresetName, dynamicColor) {
-        if (darkTheme != previousDarkTheme || colorPresetName != previousColorPreset || dynamicColor != previousDynamicColor) {
+    LaunchedEffect(darkTheme, resolvedAccent) {
+        if (darkTheme != previousDarkTheme || resolvedAccent != previousAccent) {
             previousDarkTheme = darkTheme
-            previousColorPreset = colorPresetName
-            previousDynamicColor = dynamicColor
+            previousAccent = resolvedAccent
             if (animateTransitions) {
                 isThemeAnimating = true
-                delay(180)
+                delay(220)
                 isThemeAnimating = false
             }
         }
@@ -148,21 +174,12 @@ fun PhotonGalleryTheme(
         targetColorScheme
     }
 
-    val photonColors = remember(useAmoledBlack, darkTheme) {
-        when {
-            useAmoledBlack && darkTheme -> AmoledPhotonColors
-            darkTheme -> DarkPhotonColors
-            else -> LightPhotonColors
-        }
+    val photonColors = remember(darkTheme) {
+        if (darkTheme) AmoledPhotonColors else LightPhotonColors
     }
 
-    val isStandardMotion = (motionStyle == "standard")
-    MotionTokens.isStandardMotion = isStandardMotion
-    val motionScheme = remember(isStandardMotion) {
-        if (isStandardMotion) MotionScheme.standard() else MotionScheme.expressive()
-    }
+    MotionTokens.isStandardMotion = (motionStyle == "standard")
 
-    // Memoize typography so font families and variation settings are never reallocated on color changes
     val typography = remember(useSystemFont, darkTheme) {
         appTypography(useSystemFont = useSystemFont, isDark = darkTheme)
     }
@@ -171,37 +188,40 @@ fun PhotonGalleryTheme(
     val scaledDensity = remember(currentDensity.density, currentDensity.fontScale, fontScale) {
         androidx.compose.ui.unit.Density(
             density = currentDensity.density,
-            fontScale = currentDensity.fontScale * fontScale
+            fontScale = currentDensity.fontScale * fontScale,
         )
     }
 
     CompositionLocalProvider(
-        androidx.compose.ui.platform.LocalDensity provides scaledDensity
+        androidx.compose.ui.platform.LocalDensity provides scaledDensity,
     ) {
-        MaterialExpressiveTheme(
-            colorScheme = resolvedScheme,
-            shapes = AppShapes,
-            typography = typography,
-            motionScheme = motionScheme,
+        OneUiTheme(
+            darkTheme = darkTheme,
+            accentOverride = resolvedScheme.primary,
         ) {
-            val harmonized = harmonizedColors()
-            CompositionLocalProvider(
-                LocalHarmonizedColors provides harmonized,
-                LocalPhotonColors provides photonColors,
-                content = content,
-            )
+            MaterialTheme(
+                colorScheme = resolvedScheme,
+                shapes = AppShapes,
+                typography = typography,
+            ) {
+                val harmonized = harmonizedColors()
+                CompositionLocalProvider(
+                    LocalHarmonizedColors provides harmonized,
+                    LocalPhotonColors provides photonColors,
+                    content = content,
+                )
+            }
         }
     }
 }
 
 /**
- * Fast, lightweight Compose implementation of ColorScheme surface animation for Light/Dark mode transitions.
- * Uses a crisp 150ms tween on active surface and accent tokens.
+ * Smooth surface color animation for Light/Dark mode transitions using One UI default decelerate easing (200ms).
  */
 @Composable
 private fun animateColorScheme(
     target: ColorScheme,
-    animationSpec: AnimationSpec<Color> = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+    animationSpec: AnimationSpec<Color> = tween(durationMillis = 200, easing = OneUiEasing.Default),
 ): ColorScheme {
     val bg = animateColorAsState(target.background, animationSpec, label = "bg").value
     val surface = animateColorAsState(target.surface, animationSpec, label = "surface").value
@@ -211,11 +231,7 @@ private fun animateColorScheme(
     val surfaceContainer = animateColorAsState(target.surfaceContainer, animationSpec, label = "surfaceContainer").value
     val surfaceHigh = animateColorAsState(target.surfaceContainerHigh, animationSpec, label = "surfaceHigh").value
     val surfaceHighest = animateColorAsState(target.surfaceContainerHighest, animationSpec, label = "surfaceHighest").value
-
     val primary = animateColorAsState(target.primary, animationSpec, label = "primary").value
-    val onPrimary = animateColorAsState(target.onPrimary, animationSpec, label = "onPrimary").value
-    val primaryContainer = animateColorAsState(target.primaryContainer, animationSpec, label = "primaryContainer").value
-    val onPrimaryContainer = animateColorAsState(target.onPrimaryContainer, animationSpec, label = "onPrimaryContainer").value
 
     return target.copy(
         background = bg,
@@ -227,41 +243,18 @@ private fun animateColorScheme(
         surfaceContainerHigh = surfaceHigh,
         surfaceContainerHighest = surfaceHighest,
         primary = primary,
-        onPrimary = onPrimary,
-        primaryContainer = primaryContainer,
-        onPrimaryContainer = onPrimaryContainer,
     )
 }
 
 /**
- * Immersive Pitch-Black (#000000) Studio Theme for Photo Editor, Collage, and Stitch.
- * Always uses a pure black canvas and Google Photos-style dark charcoal tonal surfaces (#282228),
- * even when the main gallery is in Light Mode.
+ * Immersive True-Black (#010102) Studio Theme for Photo Editor, Collage, and Stitch.
+ * Always uses One UI 9 dark mode true-black canvas and #17171A flat neutral containers.
  */
 @Composable
 fun PhotonStudioTheme(
-    content: @Composable () -> Unit
+    content: @Composable () -> Unit,
 ) {
-    val currentScheme = androidx.compose.material3.MaterialTheme.colorScheme
-    val studioScheme = remember(currentScheme) {
-        val isCurrentlyLight = currentScheme.background.luminance() > 0.5f
-        val darkBase = if (isCurrentlyLight) {
-            dynamicColorScheme(
-                seedColor = currentScheme.primary,
-                isDark = true,
-                isAmoled = true,
-                style = PaletteStyle.TonalSpot
-            )
-        } else {
-            currentScheme
-        }
-        darkBase.copy(
-            background = Color.Black,
-            surface = Color.Black,
-            surfaceDim = Color.Black,
-            surfaceContainerLowest = Color.Black
-        )
-    }
+    val studioScheme = remember { buildOneUiM3ColorScheme(darkTheme = true, accentColor = OneUiDarkColors.accent) }
 
     val view = LocalView.current
     DisposableEffect(view) {
@@ -289,17 +282,18 @@ fun PhotonStudioTheme(
         }
     }
 
-    MaterialExpressiveTheme(
-        colorScheme = studioScheme,
-        shapes = AppShapes,
-        typography = androidx.compose.material3.MaterialTheme.typography,
-        motionScheme = androidx.compose.material3.MaterialTheme.motionScheme,
-    ) {
-        val harmonized = harmonizedColors()
-        CompositionLocalProvider(
-            LocalHarmonizedColors provides harmonized,
-            LocalPhotonColors provides AmoledPhotonColors,
-            content = content
-        )
+    OneUiTheme(darkTheme = true) {
+        MaterialTheme(
+            colorScheme = studioScheme,
+            shapes = AppShapes,
+            typography = MaterialTheme.typography,
+        ) {
+            val harmonized = harmonizedColors()
+            CompositionLocalProvider(
+                LocalHarmonizedColors provides harmonized,
+                LocalPhotonColors provides AmoledPhotonColors,
+                content = content,
+            )
+        }
     }
 }

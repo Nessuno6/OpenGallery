@@ -98,8 +98,23 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.vectorResource
 import com.inferno.gallery.R
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiAccentButton
+import com.inferno.gallery.ui.oneui.OneUiCapsuleButton
+import com.inferno.gallery.ui.oneui.OneUiCardGroup
+import com.inferno.gallery.ui.oneui.OneUiDialog
+import com.inferno.gallery.ui.oneui.OneUiDimens
+import com.inferno.gallery.ui.oneui.OneUiGray
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.OneUiMenuItem
+import com.inferno.gallery.ui.oneui.OneUiPopupMenu
+import com.inferno.gallery.ui.oneui.OneUiShapes
+import com.inferno.gallery.ui.oneui.OneUiTextButton
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.recoilClickable
 
 
 private enum class PinSetupStage {
@@ -280,72 +295,55 @@ fun PrivateSpaceScreen(
         }
     }
 
-    // ── Permanent Delete Confirmation Dialog ─────────────────────────────────
+    // ── Permanent Delete Confirmation Dialog (One UI 9 OneUiDialog) ──────────
+    val c = OneUi.colors
     pendingDeleteIds?.let { idsToDelete ->
-        AlertDialog(
+        OneUiDialog(
             onDismissRequest = { pendingDeleteIds = null },
-            shape = ShapeExtraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            icon = {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_delete),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error
+            title = if (idsToDelete.size == 1) stringResource(R.string.vault_delete_confirm_title_one)
+            else stringResource(R.string.vault_delete_confirm_title_many, idsToDelete.size),
+            buttons = {
+                OneUiCapsuleButton(
+                    text = stringResource(R.string.action_cancel),
+                    onClick = { pendingDeleteIds = null }
                 )
-            },
-            title = {
-                Text(
-                    text = if (idsToDelete.size == 1) stringResource(R.string.vault_delete_confirm_title_one)
-                    else stringResource(R.string.vault_delete_confirm_title_many, idsToDelete.size),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium)
-                )
-            },
-            text = {
-                Text(
-                    text = stringResource(R.string.vault_delete_confirm_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        pendingDeleteIds = null
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        if (viewingItem != null && idsToDelete.contains(viewingItem?.id) && vaultItems.size <= idsToDelete.size) {
-                            viewingItem = null
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(c.negative)
+                        .recoilClickable(RecoilKind.Button, CircleShape) {
+                            pendingDeleteIds = null
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (viewingItem != null && idsToDelete.contains(viewingItem?.id) && vaultItems.size <= idsToDelete.size) {
+                                viewingItem = null
+                            }
+                            viewModel.deleteFromVault(idsToDelete)
+                            selectedIds = selectedIds - idsToDelete.toSet()
+                            Toast.makeText(context, resources.getString(R.string.toast_vault_deleted), Toast.LENGTH_SHORT).show()
                         }
-                        viewModel.deleteFromVault(idsToDelete)
-                        selectedIds = selectedIds - idsToDelete.toSet()
-                        Toast.makeText(context, resources.getString(R.string.toast_vault_deleted), Toast.LENGTH_SHORT).show()
-                    },
-                    shape = ShapeFull,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    )
+                        .padding(horizontal = 20.dp, vertical = 11.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = stringResource(R.string.action_delete_forever),
-                        fontWeight = FontWeight.Medium
+                        style = OneUi.type.button,
+                        color = OneUiGray.G01
                     )
                 }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { pendingDeleteIds = null },
-                    shape = ShapeFull
-                ) {
-                    Text(stringResource(R.string.action_cancel))
-                }
             }
-        )
+        ) {
+            Text(
+                text = stringResource(R.string.vault_delete_confirm_body),
+                style = OneUi.type.body,
+                color = c.onSurfaceVariant
+            )
+        }
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .background(c.background)
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -355,44 +353,43 @@ fun PrivateSpaceScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .height(OneUiDimens.ToolbarHeight)
+                        .padding(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        FilledTonalIconButton(
-                            onClick = {
-                                if (isSelectionMode) {
-                                    selectedIds = emptySet()
-                                } else if (!isUnlocked && isChangingPinMode) {
-                                    isChangingPinMode = false
-                                    setupStage = PinSetupStage.ENTER_NEW_PIN
-                                    firstEnteredPin = ""
-                                    enteredPin = ""
-                                    pinErrorMessage = null
-                                } else {
-                                    viewingItem = null
-                                    viewModel.lockVault()
-                                    selectedIds = emptySet()
-                                    enteredPin = ""
-                                    onNavigateBack()
-                                }
-                            },
-                            shape = CircleShape,
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = MaterialTheme.colorScheme.onSurface
-                            ),
-                            modifier = Modifier.size(40.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(OneUiDimens.ActionSlot)
+                                .recoilClickable(RecoilKind.Button, CircleShape) {
+                                    if (isSelectionMode) {
+                                        selectedIds = emptySet()
+                                    } else if (!isUnlocked && isChangingPinMode) {
+                                        isChangingPinMode = false
+                                        setupStage = PinSetupStage.ENTER_NEW_PIN
+                                        firstEnteredPin = ""
+                                        enteredPin = ""
+                                        pinErrorMessage = null
+                                    } else {
+                                        viewingItem = null
+                                        viewModel.lockVault()
+                                        selectedIds = emptySet()
+                                        enteredPin = ""
+                                        onNavigateBack()
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
+                                painter = OneUiIcons.painter(OneUiIcons.Back),
                                 contentDescription = stringResource(R.string.cd_back),
-                                modifier = Modifier.size(20.dp)
+                                tint = c.onSurface,
+                                modifier = Modifier.size(OneUiDimens.IconSize)
                             )
                         }
 
@@ -408,11 +405,8 @@ fun PrivateSpaceScreen(
                                 Column {
                                     Text(
                                         text = if (selecting) stringResource(R.string.selected_count, count) else stringResource(R.string.vault_title),
-                                        style = MaterialTheme.typography.titleLarge.copy(
-                                            fontWeight = FontWeight.Medium,
-                                            fontFeatureSettings = "tnum"
-                                        ),
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        style = OneUi.type.subpageTitle.copy(fontFeatureSettings = "tnum"),
+                                        color = c.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -421,8 +415,8 @@ fun PrivateSpaceScreen(
                                             text = if (vaultItems.isEmpty()) stringResource(R.string.vault_protected_subtitle)
                                             else if (vaultItems.size == 1) stringResource(R.string.vault_items_count_one)
                                             else stringResource(R.string.vault_items_count_many, vaultItems.size),
-                                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = OneUi.type.caption.copy(fontFeatureSettings = "tnum"),
+                                            color = c.onSurfaceVariant,
                                             maxLines = 1
                                         )
                                     }
@@ -433,107 +427,75 @@ fun PrivateSpaceScreen(
 
                     if (isUnlocked && isSelectionMode && vaultItems.isNotEmpty()) {
                         val allSelected = selectedIds.size == vaultItems.size
-                        Surface(
+                        OneUiTextButton(
+                            text = stringResource(if (allSelected) R.string.action_deselect_all else R.string.action_select_all),
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 selectedIds = if (allSelected) emptySet() else vaultItems.map { it.id }.toSet()
-                            },
-                            shape = ShapeFull,
-                            color = if (allSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = if (allSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_select_all),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = stringResource(if (allSelected) R.string.action_deselect_all else R.string.action_select_all),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                    maxLines = 1
-                                )
                             }
-                        }
+                        )
                     } else if (isUnlocked && !isSelectionMode) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // 1-tap quick lock button
-                            FilledTonalIconButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    viewingItem = null
-                                    viewModel.lockVault()
-                                    enteredPin = ""
-                                    pinErrorMessage = null
-                                    selectedIds = emptySet()
-                                    hasPromptedBiometric = true
-                                },
-                                shape = CircleShape,
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                ),
-                                modifier = Modifier.size(40.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(OneUiDimens.ActionSlot)
+                                    .recoilClickable(RecoilKind.Button, CircleShape) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        viewingItem = null
+                                        viewModel.lockVault()
+                                        enteredPin = ""
+                                        pinErrorMessage = null
+                                        selectedIds = emptySet()
+                                        hasPromptedBiometric = true
+                                    },
+                                contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_lock),
+                                    painter = OneUiIcons.painter(OneUiIcons.Lock),
                                     contentDescription = stringResource(R.string.vault_lock_now),
-                                    modifier = Modifier.size(19.dp)
+                                    tint = c.accent,
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
 
                             Box {
-                                FilledTonalIconButton(
-                                    onClick = { showOptionsMenu = true },
-                                    shape = CircleShape,
-                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        contentColor = MaterialTheme.colorScheme.onSurface
-                                    ),
-                                    modifier = Modifier.size(40.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .size(OneUiDimens.ActionSlot)
+                                        .recoilClickable(RecoilKind.Button, CircleShape) { showOptionsMenu = true },
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_more_vert),
+                                        painter = OneUiIcons.painter(OneUiIcons.MoreVert),
                                         contentDescription = stringResource(R.string.action_options),
-                                        modifier = Modifier.size(19.dp)
+                                        tint = c.onSurface,
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
 
-                                DropdownMenu(
+                                OneUiPopupMenu(
                                     expanded = showOptionsMenu,
                                     onDismissRequest = { showOptionsMenu = false },
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    shape = RoundedCornerShape(18.dp)
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.vault_change_pin), fontWeight = FontWeight.Medium) },
-                                        leadingIcon = {
-                                            Icon(
-                                                ImageVector.vectorResource(R.drawable.ic_ms_key),
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        },
-                                        onClick = {
-                                            showOptionsMenu = false
-                                            viewModel.vaultAuthManager.lock()
-                                            selectedIds = emptySet()
-                                            isChangingPinMode = true
-                                            isPinConfigured = true
-                                            setupStage = PinSetupStage.VERIFY_CURRENT_PIN
-                                            enteredPin = ""
-                                            firstEnteredPin = ""
-                                            pinErrorMessage = null
-                                        }
+                                    items = listOf(
+                                        OneUiMenuItem(
+                                            label = stringResource(R.string.vault_change_pin),
+                                            icon = painterResource(R.drawable.ic_ms_key), // ONEUI-FALLBACK: key
+                                            onClick = {
+                                                viewModel.vaultAuthManager.lock()
+                                                selectedIds = emptySet()
+                                                isChangingPinMode = true
+                                                isPinConfigured = true
+                                                setupStage = PinSetupStage.VERIFY_CURRENT_PIN
+                                                enteredPin = ""
+                                                firstEnteredPin = ""
+                                                pinErrorMessage = null
+                                            }
+                                        )
                                     )
-                                }
+                                )
                             }
                         }
                     }
@@ -545,33 +507,30 @@ fun PrivateSpaceScreen(
                     enter = fadeIn(MotionTokens.gentleSpring()) + scaleIn(MotionTokens.gentleSpring(), initialScale = 0.85f),
                     exit = fadeOut(MotionTokens.fastEffectsSpec()) + scaleOut(MotionTokens.fastEffectsSpec(), targetScale = 0.85f)
                 ) {
-                    ExtendedFloatingActionButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            isPickingMedia = true
-                            hideMediaPickerLauncher.launch(
-                                androidx.activity.result.PickVisualMediaRequest(
-                                    ActivityResultContracts.PickVisualMedia.ImageAndVideo
+                    // One UI 9 56dp circular FAB (references/07 §6)
+                    Box(
+                        modifier = Modifier
+                            .size(OneUiDimens.Fab)
+                            .clip(CircleShape)
+                            .background(c.accent)
+                            .recoilClickable(RecoilKind.Button, CircleShape) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                isPickingMedia = true
+                                hideMediaPickerLauncher.launch(
+                                    androidx.activity.result.PickVisualMediaRequest(
+                                        ActivityResultContracts.PickVisualMedia.ImageAndVideo
+                                    )
                                 )
-                            )
-                        },
-                        shape = RoundedCornerShape(18.dp),
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        icon = {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_add),
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        },
-                        text = {
-                            Text(
-                                text = stringResource(R.string.vault_hide_action),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
-                            )
-                        }
-                    )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = OneUiIcons.painter(OneUiIcons.Add),
+                            contentDescription = stringResource(R.string.vault_hide_action),
+                            tint = OneUiGray.G01,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
             },
             bottomBar = {
@@ -792,12 +751,13 @@ fun PrivateSpaceScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 PhotonEmptyState(
-                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_lock),
+                                    icon = ImageVector.vectorResource(R.drawable.ic_ms_lock), // ONEUI-FALLBACK: lock
                                     title = stringResource(R.string.vault_empty_title),
                                     subtitle = stringResource(R.string.vault_empty_instruction),
-                                    shape = RoundedCornerShape(24.dp),
+                                    shape = OneUiShapes.Card,
                                     action = {
-                                        Button(
+                                        OneUiAccentButton(
+                                            text = stringResource(R.string.vault_hide_photos_cta),
                                             onClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 isPickingMedia = true
@@ -806,20 +766,8 @@ fun PrivateSpaceScreen(
                                                         ActivityResultContracts.PickVisualMedia.ImageAndVideo
                                                     )
                                                 )
-                                            },
-                                            shape = ShapeFull
-                                        ) {
-                                            Icon(
-                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_add),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = stringResource(R.string.vault_hide_photos_cta),
-                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
-                                            )
-                                        }
+                                            }
+                                        )
                                     }
                                 )
                             }
@@ -986,14 +934,13 @@ fun PrivateSpaceScreen(
                                                     )
                                                 }
 
-                                                // Selection overlay badge with solid white contrast border
                                                 if (isSelected) {
                                                     Surface(
                                                         shape = CircleShape,
-                                                        color = MaterialTheme.colorScheme.primary,
-                                                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                                                        border = BorderStroke(2.dp, Color.White),
-                                                        shadowElevation = 3.dp,
+                                                        color = OneUi.colors.accent,
+                                                        contentColor = OneUiGray.G01,
+                                                        border = BorderStroke(2.dp, OneUiGray.G01),
+                                                        shadowElevation = 2.dp,
                                                         modifier = Modifier
                                                             .align(Alignment.TopEnd)
                                                             .padding(6.dp)
@@ -1001,7 +948,7 @@ fun PrivateSpaceScreen(
                                                     ) {
                                                         Box(contentAlignment = Alignment.Center) {
                                                             Icon(
-                                                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check),
+                                                                painter = OneUiIcons.painter(OneUiIcons.Check),
                                                                 contentDescription = stringResource(R.string.cd_selected),
                                                                 modifier = Modifier.size(15.dp)
                                                             )
@@ -1009,7 +956,7 @@ fun PrivateSpaceScreen(
                                                     }
                                                 }
 
-                                                // Video Duration Badge (no background, outlined icon + text)
+                                                // Video Duration Badge
                                                 if (item.isVideo && item.durationMs != null) {
                                                     Row(
                                                         modifier = Modifier
@@ -1019,14 +966,14 @@ fun PrivateSpaceScreen(
                                                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                                                     ) {
                                                         Icon(
-                                                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_videocam),
+                                                            painter = OneUiIcons.painter(OneUiIcons.Video),
                                                             contentDescription = null,
-                                                            tint = Color.White,
+                                                            tint = OneUiGray.G01,
                                                             modifier = Modifier.size(12.dp)
                                                         )
                                                         Text(
                                                             text = formatVaultDuration(item.durationMs),
-                                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                            style = OneUi.type.caption.copy(
                                                                 fontWeight = FontWeight.SemiBold,
                                                                 shadow = androidx.compose.ui.graphics.Shadow(
                                                                     color = Color.Black.copy(alpha = 0.85f),
@@ -1034,7 +981,7 @@ fun PrivateSpaceScreen(
                                                                     blurRadius = 4f
                                                                 )
                                                             ),
-                                                            color = Color.White,
+                                                            color = OneUiGray.G01,
                                                             maxLines = 1,
                                                             softWrap = false
                                                         )
@@ -1273,15 +1220,15 @@ private fun VaultMediaViewerDialog(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_lock),
+                                painter = OneUiIcons.painter(OneUiIcons.Lock),
                                 contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.7f),
+                                tint = OneUiGray.G01.copy(alpha = 0.7f),
                                 modifier = Modifier.size(36.dp)
                             )
                             Text(
                                 text = stringResource(R.string.vault_decrypt_failed),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.8f)
+                                style = OneUi.type.body,
+                                color = OneUiGray.G01.copy(alpha = 0.8f)
                             )
                         }
                     } else if (pageItem.isVideo) {
@@ -1498,25 +1445,32 @@ private fun VaultMediaViewerDialog(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        FilledTonalIconButton(
-                            onClick = onDismiss,
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = Color.Black.copy(alpha = 0.6f),
-                                contentColor = Color.White
-                            )
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.55f))
+                                .recoilClickable(RecoilKind.Button, CircleShape, onClick = onDismiss),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(ImageVector.vectorResource(R.drawable.ic_ms_arrow_back), contentDescription = stringResource(R.string.cd_close))
+                            Icon(
+                                painter = OneUiIcons.painter(OneUiIcons.Back),
+                                contentDescription = stringResource(R.string.cd_close),
+                                tint = OneUiGray.G01,
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
                         if (items.size > 1) {
-                            Surface(
-                                shape = ShapeFull,
-                                color = Color.Black.copy(alpha = 0.55f),
-                                contentColor = Color.White
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.55f))
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
                             ) {
                                 Text(
                                     text = "${pagerState.currentPage + 1} / ${items.size}",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    style = OneUi.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                                    color = OneUiGray.G01
                                 )
                             }
                         }
@@ -1524,30 +1478,40 @@ private fun VaultMediaViewerDialog(
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val isActionBusy = pendingActionItemId == currentItem.id
-                        FilledTonalIconButton(
-                            enabled = !isActionBusy,
-                            onClick = {
-                                pendingActionItemId = currentItem.id
-                                onUnhide(currentItem)
-                            },
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = Color.Black.copy(alpha = 0.6f),
-                                contentColor = Color.White
-                            )
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.55f))
+                                .recoilClickable(RecoilKind.Button, CircleShape, enabled = !isActionBusy) {
+                                    pendingActionItemId = currentItem.id
+                                    onUnhide(currentItem)
+                                },
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(ImageVector.vectorResource(R.drawable.ic_ms_visibility), contentDescription = stringResource(R.string.vault_unhide))
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_visibility), // ONEUI-FALLBACK: visibility
+                                contentDescription = stringResource(R.string.vault_unhide),
+                                tint = OneUiGray.G01,
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
-                        FilledTonalIconButton(
-                            enabled = !isActionBusy,
-                            onClick = {
-                                onDelete(currentItem)
-                            },
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = Color.Black.copy(alpha = 0.6f),
-                                contentColor = MaterialTheme.colorScheme.error
-                            )
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.55f))
+                                .recoilClickable(RecoilKind.Button, CircleShape, enabled = !isActionBusy) {
+                                    onDelete(currentItem)
+                                },
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(ImageVector.vectorResource(R.drawable.ic_ms_delete), contentDescription = stringResource(R.string.action_delete))
+                            Icon(
+                                painter = OneUiIcons.painter(OneUiIcons.Delete),
+                                contentDescription = stringResource(R.string.action_delete),
+                                tint = OneUi.colors.negative,
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
                     }
                 }
@@ -1589,63 +1553,52 @@ fun VaultPinVerifyDialog(
         }
     }
 
-    AlertDialog(
+    OneUiDialog(
         onDismissRequest = onDismiss,
-        shape = ShapeExtraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = {
-            Text(
-                stringResource(R.string.vault_enter_pin_dialog_title),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium)
+        title = stringResource(R.string.vault_enter_pin_dialog_title),
+        buttons = {
+            OneUiCapsuleButton(
+                text = stringResource(R.string.action_cancel),
+                onClick = onDismiss
             )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = stringResource(R.string.vault_enter_pin_dialog_msg),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedTextField(
-                    value = pin,
-                    onValueChange = { input ->
-                        if (input.length <= 4 && input.all { it.isDigit() }) {
-                            pin = input
-                            errorMsg = null
-                        }
-                    },
-                    singleLine = true,
-                    shape = ShapeLarge,
-                    label = { Text(stringResource(R.string.vault_4_digit_pin_label)) },
-                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                        keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword,
-                        imeAction = androidx.compose.ui.text.input.ImeAction.Done
-                    ),
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                        onDone = { attemptVerify() }
-                    ),
-                    isError = errorMsg != null,
-                    supportingText = errorMsg?.let { msg -> { Text(msg) } },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(
+            OneUiAccentButton(
+                text = stringResource(R.string.action_verify),
                 enabled = pin.length == 4,
-                shape = ShapeFull,
                 onClick = attemptVerify
-            ) {
-                Text(stringResource(R.string.action_verify), fontWeight = FontWeight.Medium)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shape = ShapeFull) {
-                Text(stringResource(R.string.action_cancel))
-            }
+            )
         }
-    )
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = stringResource(R.string.vault_enter_pin_dialog_msg),
+                style = OneUi.type.body,
+                color = OneUi.colors.onSurfaceVariant
+            )
+            OutlinedTextField(
+                value = pin,
+                onValueChange = { input ->
+                    if (input.length <= 4 && input.all { it.isDigit() }) {
+                        pin = input
+                        errorMsg = null
+                    }
+                },
+                singleLine = true,
+                shape = OneUiShapes.TileSmall,
+                label = { Text(stringResource(R.string.vault_4_digit_pin_label)) },
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword,
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Done
+                ),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                    onDone = { attemptVerify() }
+                ),
+                isError = errorMsg != null,
+                supportingText = errorMsg?.let { msg -> { Text(msg) } },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
 }
 
 @Composable
@@ -1653,54 +1606,45 @@ private fun VaultPersistenceBanner(
     onEnableClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = modifier.fillMaxWidth()
-    ) {
+    val c = OneUi.colors
+    OneUiCardGroup(modifier = modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(36.dp)
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(c.accent.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_folder),
-                        contentDescription = null,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
+                Icon(
+                    painter = OneUiIcons.painter(OneUiIcons.Albums),
+                    contentDescription = null,
+                    tint = c.accent,
+                    modifier = Modifier.size(19.dp)
+                )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.vault_persist_banner_title),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = OneUi.type.body.copy(fontWeight = FontWeight.SemiBold),
+                    color = c.onSurface
                 )
                 Text(
                     text = stringResource(R.string.vault_persist_banner_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = OneUi.type.listSecondary,
+                    color = c.onSurfaceVariant
                 )
             }
-            TextButton(
-                onClick = onEnableClick,
-                shape = ShapeFull
-            ) {
-                Text(
-                    stringResource(R.string.action_enable),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
+            OneUiTextButton(
+                text = stringResource(R.string.action_enable),
+                onClick = onEnableClick
+            )
         }
     }
 }

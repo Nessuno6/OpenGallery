@@ -2,27 +2,23 @@
 
 package com.inferno.gallery.ui.theme
 
-import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MotionScheme
-
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.inferno.gallery.ui.oneui.OneUiDuration
+import com.inferno.gallery.ui.oneui.OneUiEasing
 
 /**
- * Photon Gallery motion facade — a thin wrapper over the official Material 3
- * Expressive motion system.
+ * Open Gallery motion facade bridged to One UI 9 decelerate-dominant motion tokens (references/08).
  *
- * Spring specs delegate to [MotionScheme.expressive()] (the same scheme
- * `MaterialExpressiveTheme` installs in [Theme.kt]); easings and durations are
- * the official M3 tokens from
- * https://m3.material.io/styles/motion/easing-and-duration/tokens.
- *
- * Nothing in this file may introduce a hand-tuned curve, duration, or spring
- * that can't be traced back to that tokens page or the MotionScheme API.
+ * Existing exported symbols are retained so all screens compile cleanly while transitioning
+ * to One UI 9's fast-start, long-soft-landing curves (`0.22, 0.25, 0, 1` default / `0.22, 0.5, 0, 1` push).
  */
 object MotionTokens {
 
@@ -35,102 +31,78 @@ object MotionTokens {
     val scheme: MotionScheme
         get() = if (isStandardMotion) standardScheme else expressiveScheme
 
-    // ── Official easing tokens ─────────────────────────────────────────
-    // https://m3.material.io/styles/motion/easing-and-duration/tokens
+    // ── One UI 9 easing tokens (DECODED from Samsung resources) ────────
 
-    /** Emphasized `cubic-bezier(0.2, 0, 0, 1)` — begin and end on screen. */
-    val EmphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    /** One UI default `cubic-bezier(0.22, 0.25, 0, 1)` (`sesl_interpolator_22_25_0_1`). */
+    val EmphasizedEasing: Easing = OneUiEasing.Default
 
-    /** Emphasized decelerate `cubic-bezier(0.05, 0.7, 0.1, 1)` — enter the screen. */
-    val EmphasizedDecelerateEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+    /** One UI forward push `cubic-bezier(0.22, 0.5, 0, 1)` (`interpolator_022_05_0_1`). */
+    val EmphasizedDecelerateEasing: Easing = OneUiEasing.Push
 
-    /** Emphasized accelerate `cubic-bezier(0.3, 0, 0.8, 0.15)` — exit the screen. */
-    val EmphasizedAccelerateEasing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+    /** One UI exit `cubic-bezier(0.4, 0, 1, 1)` (`sem_list_popup_exit`). */
+    val EmphasizedAccelerateEasing: Easing = OneUiEasing.Exit
 
-    /** Standard `cubic-bezier(0.2, 0, 0, 1)` — utility, begin and end on screen. */
-    val StandardEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    /** One UI standard/default `cubic-bezier(0.22, 0.25, 0, 1)`. */
+    val StandardEasing: Easing = OneUiEasing.Default
 
-    // ── Spring specs — delegate to the official MotionScheme ───────────
+    // ── One UI decelerate specs (non-bouncy by default per 08-motion) ──
 
-    /**
-     * Playful press feedback, selection, icon reactions — the official
-     * expressive scheme's fast spatial spec (bouncy spring).
-     */
-    fun <T> bouncySpring(): FiniteAnimationSpec<T> = scheme.fastSpatialSpec()
+    /** Press release / selection reaction (350ms OneUiEasing.Default). */
+    fun <T> bouncySpring(): FiniteAnimationSpec<T> =
+        tween(durationMillis = OneUiDuration.RecoilRelease, easing = OneUiEasing.Default)
 
-    /**
-     * UI chrome and crisp transitions — the official expressive scheme's
-     * default spatial spec.
-     */
-    fun <T> snappySpring(): FiniteAnimationSpec<T> = scheme.defaultSpatialSpec()
+    /** UI chrome and crisp transitions (250ms OneUiEasing.Default). */
+    fun <T> snappySpring(): FiniteAnimationSpec<T> =
+        tween(durationMillis = OneUiDuration.Switch, easing = OneUiEasing.Default)
 
-    /**
-     * Content-area changes, modal sheets, container expansion — the official
-     * expressive scheme's slow spatial spec.
-     */
-    fun <T> gentleSpring(): FiniteAnimationSpec<T> = scheme.slowSpatialSpec()
+    /** Content-area changes, modal sheets, container expansion (350ms OneUiEasing.Default). */
+    fun <T> gentleSpring(): FiniteAnimationSpec<T> =
+        tween(durationMillis = OneUiDuration.PopupEnter, easing = OneUiEasing.Default)
 
-    /**
-     * Fast fade, color and alpha effects — the official expressive scheme's fast effects spec.
-     */
-    fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = scheme.fastEffectsSpec()
+    /** Fast fade, color and alpha effects (150ms). */
+    fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> =
+        tween(durationMillis = OneUiDuration.Short, easing = OneUiEasing.Default)
 
-    /**
-     * Default fade, color and alpha effects — the official expressive scheme's default effects spec.
-     */
-    fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = scheme.defaultEffectsSpec()
+    /** Default fade, color and alpha effects (220ms). */
+    fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> =
+        tween(durationMillis = OneUiDuration.Default, easing = OneUiEasing.Default)
 
-    /**
-     * Slow/gentle fade, color and alpha effects — the official expressive scheme's slow effects spec.
-     */
-    fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = scheme.slowEffectsSpec()
+    /** Slow/gentle fade, color and alpha effects (350ms). */
+    fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> =
+        tween(durationMillis = OneUiDuration.PopupEnter, easing = OneUiEasing.Default)
 
-    /**
-     * Shared-element/container transforms. M3 defines no dedicated token for
-     * shared bounds; springs are the official mechanism, and zero bounce
-     * prevents wobbly container morphs per the Compose shared-elements
-     * guidance (developer.android.com/develop/ui/compose/animation/shared-elements).
-     */
+    /** Shared-element/container transforms — zero bounce, smooth deceleration. */
     fun <T> sharedElementSpring() = spring<T>(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMedium
+        stiffness = Spring.StiffnessMedium,
     )
 
-    // ── Official duration tokens ───────────────────────────────────────
-    // md.sys.motion.duration: short1..4 = 50/100/150/200ms,
-    // medium1..4 = 250/300/350/400ms, long1..4 = 450/500/550/600ms.
+    // ── One UI 9 duration tokens (DECODED) ─────────────────────────────
 
     object Durations {
-        /** short3 (150ms) — icon reactions, quick toggles, crossfades. */
-        const val Short = 150
+        /** 150ms — quick toggles, crossfades, exit fades. */
+        const val Short = OneUiDuration.Short
 
-        /** medium1 (250ms) — chips, button state changes, enter fades. */
-        const val Medium = 250
+        /** 250ms — switches, chips, button state changes. */
+        const val Medium = OneUiDuration.Switch
 
-        /** medium3 (350ms) — sheets, navigation panes, modal entries. */
-        const val Long = 350
+        /** 350ms — recoil release, popups, sheets, nav icon motion. */
+        const val Long = OneUiDuration.RecoilRelease
 
-        /** long2 (500ms) — complex container morphs, hero transforms. */
-        const val XLong = 500
+        /** 450ms — page push transitions, hero transforms. */
+        const val XLong = OneUiDuration.PushEnter
     }
 
-    /** Crossfades use short3 (150ms) — the fade duration shared-element
-     * destinations expect so they don't fight the bounds morph. */
+    /** Crossfades use 150ms (`OneUiDuration.Short`). */
     const val CrossfadeDuration = Durations.Short
 }
 
 /**
  * Calm, steady motion tokens for wavy progress indicators across the app.
- * Keeps waves relaxed, proportional to activity, and avoids rapid/frantic oscillations.
  */
 object WavyProgressTokens {
-    /** Relaxed, wide wave crest spacing for linear indicators */
     val LinearWavelength: Dp = 24.dp
-    /** Relaxed wave crest spacing for circular indicators */
     val CircularWavelength: Dp = 16.dp
-    /** Smooth, steady glide speed during active work (calm and deliberate) */
     val CalmWaveSpeed: Dp = 4.dp
-    /** Very slow idle/queued wave glide speed */
     val IdleWaveSpeed: Dp = 2.dp
 }
-

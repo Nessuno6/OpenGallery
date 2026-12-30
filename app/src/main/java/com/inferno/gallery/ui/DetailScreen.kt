@@ -21,7 +21,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -194,6 +193,45 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.ImeAction
+import com.inferno.gallery.data.si.SiAskUiState
+import com.inferno.gallery.data.si.SiConnectionState
+import com.inferno.gallery.data.si.SiDescription
+import com.inferno.gallery.data.si.SiStatus
+import com.inferno.gallery.data.si.SystemIntelligenceClient
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiAction
+import com.inferno.gallery.ui.oneui.OneUiCapsuleButton
+import com.inferno.gallery.ui.oneui.OneUiCardGroup
+import com.inferno.gallery.ui.oneui.OneUiChip
+import com.inferno.gallery.ui.oneui.OneUiDialog
+import com.inferno.gallery.ui.oneui.OneUiDimens
+import com.inferno.gallery.ui.oneui.OneUiDuration
+import com.inferno.gallery.ui.oneui.OneUiEasing
+import com.inferno.gallery.ui.oneui.OneUiGray
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.OneUiMenuItem
+import com.inferno.gallery.ui.oneui.OneUiPopupMenu
+import com.inferno.gallery.ui.oneui.OneUiShapes
+import com.inferno.gallery.ui.oneui.OneUiTextButton
+import com.inferno.gallery.ui.oneui.OneUiTopActionPill
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.oneUiGlass
+import com.inferno.gallery.ui.oneui.recoilClickable
+import com.inferno.gallery.ui.people.OneUiSheetHandle
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 
 
 
@@ -375,7 +413,11 @@ fun DetailScreen(
     val viewerTextSelectionEnabled by settingsRepo.viewerTextSelectionEnabledFlow.collectAsState(initial = true)
     val viewerSubjectCutoutEnabled by settingsRepo.viewerSubjectCutoutEnabledFlow.collectAsState(initial = true)
     val isOcrSupported = remember { com.inferno.gallery.data.ai.OcrEngine.isSupported() }
-    val viewerFilmstripEnabled = false // Feature backed up: re-bind to settingsRepo.viewerFilmstripEnabledFlow when requested
+    val viewerFilmstripEnabled = true
+    val siStatus by viewModel.siStatus.collectAsState()
+    val siMediaDescriptions by viewModel.siMediaDescription.collectAsState()
+    val siAskState by viewModel.siAskState.collectAsState()
+    val viewerHazeState = remember { HazeState() }
 
     // Overrides screen brightness to maximum in fullscreen and restores it when leaving
     androidx.compose.runtime.DisposableEffect(maxBrightnessEnabled) {
@@ -409,8 +451,8 @@ fun DetailScreen(
         }
     }
 
-    val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val baseCanvasColor = MaterialTheme.colorScheme.surface
+    val isDarkTheme = OneUi.colors.isDark
+    val baseCanvasColor = if (isDarkTheme) OneUiGray.G100 else OneUi.colors.surface
 
     // Ensure we don't crash or trap the user if items become empty (e.g. after deleting last search result)
     if (galleryItems.isEmpty()) {
@@ -1144,6 +1186,7 @@ fun DetailScreen(
     var isFilmstripOverview by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showInfoCard by remember { mutableStateOf(false) }
+    var showAskSiSheet by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showCopySheet by remember { mutableStateOf(false) }
@@ -1157,6 +1200,7 @@ fun DetailScreen(
 
     val isAnyToolOrMenuOpen = showMoreMenu ||
                               showInfoCard ||
+                              showAskSiSheet ||
                               showRenameDialog ||
                               showDeleteConfirmDialog ||
                               showCopySheet ||
@@ -1585,9 +1629,14 @@ fun DetailScreen(
         }
     }
 
-    androidx.compose.runtime.LaunchedEffect(currentItem, showInfoCard) {
-        if (showInfoCard && currentItem != null) {
-            currentExif = extractDetailedExif(context, currentItem)
+    androidx.compose.runtime.LaunchedEffect(currentItem, showInfoCard, showAskSiSheet) {
+        val item = currentItem ?: return@LaunchedEffect
+        if (showInfoCard) {
+            currentExif = extractDetailedExif(context, item)
+            viewModel.loadSiMediaDescription(item.uri, item.path)
+        }
+        if (showAskSiSheet) {
+            viewModel.loadSiMediaDescription(item.uri, item.path)
         }
     }
 
@@ -1710,11 +1759,17 @@ fun DetailScreen(
 
     var containerSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
 
+    val animatedCanvasBg by animateColorAsState(
+        targetValue = if (!showUi || isDarkTheme) OneUiGray.G100 else baseCanvasColor,
+        animationSpec = tween(OneUiDuration.Default, easing = OneUiEasing.Default),
+        label = "viewerCanvasBg"
+    )
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .onSizeChanged { containerSize = it }
-            .background(baseCanvasColor.copy(alpha = bgAlpha)),
+            .background(animatedCanvasBg.copy(alpha = bgAlpha)),
         contentAlignment = Alignment.Center
     ) {
 
@@ -1851,7 +1906,7 @@ fun DetailScreen(
             }
         }
 
-        Box(modifier = Modifier.fillMaxSize().then(containerClipModifier)) {
+        Box(modifier = Modifier.fillMaxSize().hazeSource(viewerHazeState).then(containerClipModifier)) {
         HorizontalPager(
             state = pagerState,
             userScrollEnabled = ((currentScale <= 1.05f && kotlin.math.abs(dismissOffsetY.value) < 4f) || isFilmstripOverview) && !isDraggingTextSelection,
@@ -2588,7 +2643,7 @@ fun DetailScreen(
                             )
                             val spotlightAlpha by animateFloatAsState(
                                 targetValue = if (highlightSpotlightVisible && highlightOverlayVisible) 1f else 0f,
-                                animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+                                animationSpec = tween(durationMillis = 500, easing = OneUiEasing.Default),
                                 label = "ocr_search_spotlight_alpha"
                             )
                             if (highlightAlpha > 0.01f) {
@@ -2943,7 +2998,7 @@ fun DetailScreen(
                     modifier = Modifier
                         .size(thumbnailWidth, thumbnailHeight)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .border(0.5.dp, Color.White.copy(alpha = 0.5f))
+                        .border(0.5.dp, OneUiGray.G01.copy(alpha = 0.5f))
                 ) {
                     val minimapRequest = remember(resolvedUri, item.dateModified) {
                         ImageRequest.Builder(context)
@@ -2978,7 +3033,7 @@ fun DetailScreen(
                         )
 
                         drawRect(
-                            color = androidx.compose.ui.graphics.Color.White,
+                            color = OneUiGray.G01,
                             topLeft = Offset(rect.left, rect.top),
                             size = androidx.compose.ui.geometry.Size(rect.width, rect.height),
                             style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx())
@@ -3013,7 +3068,7 @@ fun DetailScreen(
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.sp
                             ),
-                            color = Color.White,
+                            color = OneUiGray.G01,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                         )
                     }
@@ -3260,29 +3315,24 @@ fun DetailScreen(
             }
         }
 
-        // ── Floating Top Islands ──
+        // ── One UI 9 Two-Island Floating Glass Top Bar (phone_viewer.png / tab_viewer.png) ──
         AnimatedVisibility(
             visible = showUi && !hasNavigatedBack && !isPredictiveBacking && (launchBounds == null || transitionProgress > 0.65f),
-            enter = fadeIn(MotionTokens.gentleSpring()) +
-                    slideInVertically(MotionTokens.gentleSpring()) { -it },
-            exit  = fadeOut(MotionTokens.fastEffectsSpec()) +
-                    slideOutVertically(MotionTokens.fastEffectsSpec()) { -it },
+            enter = fadeIn(tween(OneUiDuration.Default, easing = OneUiEasing.Default)) +
+                slideInVertically(tween(OneUiDuration.Default, easing = OneUiEasing.Default)) { -it / 2 },
+            exit = fadeOut(tween(OneUiDuration.Short)) +
+                slideOutVertically(tween(OneUiDuration.Short, easing = OneUiEasing.Exit)) { -it / 2 },
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .graphicsLayer { alpha = bgAlpha }
         ) {
+            val c = OneUi.colors
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Black.copy(alpha = 0.56f),
-                                Color.Transparent
-                            )
-                        )
-                    )
+                    .statusBarsPadding()
+                    .padding(top = OneUiDimens.TopPillTopOffset, start = OneUiDimens.TopPillEndMargin, end = OneUiDimens.TopPillEndMargin)
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
@@ -3290,261 +3340,95 @@ fun DetailScreen(
                         }
                     }
             ) {
-                val showTopTextIcon = viewerTextSelectionEnabled &&
-                    isOcrSupported &&
-                    currentItem != null &&
-                    !currentItem.isVideo &&
-                    currentItem.localExists
-
+                // Left Island: 48dp glass '<' back circle
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 12.dp)
+                        .align(Alignment.CenterStart)
+                        .size(OneUiDimens.TopPillHeight)
+                        .oneUiGlass(viewerHazeState, CircleShape)
+                        .recoilClickable(RecoilKind.Button, CircleShape, onClick = safeOnBack),
+                    contentAlignment = Alignment.Center
                 ) {
-                    // Left Island: Circular back button
-                    FilledTonalIconButton(
-                        onClick = safeOnBack,
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.88f),
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        ),
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .size(40.dp)
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
-                            contentDescription = stringResource(R.string.cd_back),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                    Icon(
+                        painter = OneUiIcons.painter(OneUiIcons.Back),
+                        contentDescription = stringResource(R.string.cd_back),
+                        tint = c.onSurface,
+                        modifier = Modifier.size(OneUiDimens.IconSize)
+                    )
+                }
 
-                    // Center Island: Mathematically dead-center tappable date/time & capability pill (opens EXIF)
-                    if (currentItem != null) {
-                        val timestamp = remember(currentItem) {
-                            val raw = resolveDisplayDateSeconds(currentItem.dateAdded, currentItem.dateModified)
-                            if (raw > 1_000_000_000_000L) raw else raw * 1000L
-                        }
-                        val formattedDateOnly = remember(timestamp) {
-                            formatEpochMillis(timestamp, "MMMM d, yyyy")
-                        }
-                        val formattedTimeOnly = remember(timestamp) {
-                            formatEpochMillis(timestamp, "h:mm a")
-                        }
-                        val extUpper = remember(currentItem.name) {
-                            currentItem.name.substringAfterLast(".", "").uppercase(java.util.Locale.US)
-                        }
-                        val highlightTag = when {
-                            isCurrentItemUltraHdr -> stringResource(R.string.badge_ultra_hdr)
-                            !currentItem.isVideo && extUpper in setOf("DNG", "RAW", "CR2", "NEF", "ARW") -> "RAW"
-                            motionPhotoInfo?.isMotionPhoto == true -> stringResource(R.string.badge_live_photo)
-                            else -> null
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .padding(horizontal = if (showTopTextIcon) 96.dp else 54.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Surface(
-                                onClick = { showInfoCard = true },
-                                shape = ShapeFull,
-                                color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.88f),
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                                tonalElevation = 0.dp,
-                                shadowElevation = 0.dp,
-                                border = null
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Text(
-                                        text = formattedDateOnly,
-                                        style = MaterialTheme.typography.titleSmall.copy(
-                                            fontWeight = FontWeight.Medium,
-                                            fontSize = 13.5.sp,
-                                            fontFeatureSettings = "tnum"
-                                        ),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Text(
-                                            text = formattedTimeOnly,
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.Normal,
-                                                fontSize = 11.5.sp,
-                                                fontFeatureSettings = "tnum"
-                                            ),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1
-                                        )
-                                        if (highlightTag != null) {
-                                            Text(
-                                                text = "·",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                                            )
-                                            Text(
-                                                text = highlightTag,
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    fontSize = 11.sp
-                                                ),
-                                                color = MaterialTheme.colorScheme.primary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Right Island: Optional 40dp Text Recognition circle + Circular more button & menu
-                    Row(
-                        modifier = Modifier.align(Alignment.CenterEnd),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (showTopTextIcon) {
-                            val isActiveForCurrent = textSelectionModeActive &&
-                                textSelectionOwnerMediaId == currentItem?.id
-                            com.inferno.gallery.ui.components.ViewerTopTextIconButton(
-                                isRecognizing = isOcrRecognizing,
-                                isActive = isActiveForCurrent,
+                // Right Island: 48dp glass action pill (Info, Ask AI sparkle, Overflow ⋮)
+                Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                    val infoIcon = OneUiIcons.painter(OneUiIcons.Info)
+                    val sparkleIcon = OneUiIcons.painter(OneUiIcons.SparkleAi)
+                    val moreIcon = OneUiIcons.painter(OneUiIcons.MoreVert)
+                    OneUiTopActionPill(
+                        actions = listOf(
+                            OneUiAction(
+                                icon = infoIcon,
+                                label = stringResource(R.string.detail_details),
                                 onClick = {
                                     userInteractionTrigger++
-                                    runViewerTextRecognition()
+                                    showInfoCard = true
                                 }
-                            )
-                        }
-
-                        Box {
-                            FilledTonalIconButton(
-                            onClick = { showMoreMenu = true },
-                            shape = CircleShape,
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.88f),
-                                contentColor = MaterialTheme.colorScheme.onSurface
                             ),
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_more_horiz),
-                                contentDescription = stringResource(R.string.cd_more_options),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp)
+                            OneUiAction(
+                                icon = sparkleIcon,
+                                label = "Ask System Intelligence",
+                                onClick = {
+                                    userInteractionTrigger++
+                                    showAskSiSheet = true
+                                }
+                            ),
+                            OneUiAction(
+                                icon = moreIcon,
+                                label = stringResource(R.string.cd_more_options),
+                                onClick = {
+                                    userInteractionTrigger++
+                                    showMoreMenu = true
+                                }
                             )
-                        }
+                        ),
+                        hazeState = viewerHazeState
+                    )
 
-                        androidx.compose.material3.DropdownMenu(
-                            expanded = showMoreMenu,
-                            onDismissRequest = {
-                                showMoreMenu = false
-                                flushPendingRotation()
-                            },
-                            offset = androidx.compose.ui.unit.DpOffset(0.dp, 12.dp),
-                            shape = RoundedCornerShape(22.dp),
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier
-                                .widthIn(min = 244.dp)
-                                .heightIn(max = 520.dp)
-                        ) {
-                            val showQuickRotate = currentItem != null && !currentItem.isVideo && "rotate" !in viewerToolbarActions
-                            val showQuickCopyClip = currentItem != null && !currentItem.isVideo && "copy_clipboard" !in viewerToolbarActions
-                            val showQuickLens = currentItem != null && !currentItem.isVideo
-                            val quickStripCount = listOf(showQuickRotate, showQuickCopyClip, showQuickLens).count { it }
+                    val editIcon = OneUiIcons.painter(OneUiIcons.Edit)
+                    val lockIcon = OneUiIcons.painter(OneUiIcons.Lock)
+                    val settingsIcon = OneUiIcons.painter(OneUiIcons.Settings)
+                    val cameraIcon = OneUiIcons.painter(OneUiIcons.Camera)
+                    val videoIcon = OneUiIcons.painter(OneUiIcons.Video)
+                    val refreshIcon = OneUiIcons.painter(OneUiIcons.Refresh)
+                    val showOcrMenuItem = viewerTextSelectionEnabled &&
+                        isOcrSupported &&
+                        currentItem != null &&
+                        !currentItem.isVideo &&
+                        currentItem.localExists
 
-                            if (currentItem != null && quickStripCount >= 2) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    if (showQuickRotate) {
-                                        ViewerMenuQuickTile(
-                                            iconRes = R.drawable.ic_ms_rotate_right,
-                                            label = stringResource(R.string.action_rotate),
-                                            enabled = currentItem.localExists,
-                                            onClick = { onRotateAction() },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                    if (showQuickCopyClip) {
-                                        ViewerMenuQuickTile(
-                                            iconRes = R.drawable.ic_ms_content_copy,
-                                            label = stringResource(R.string.viewer_quick_copy),
-                                            enabled = currentItem.localExists,
-                                            onClick = {
-                                                showMoreMenu = false
-                                                val uri = resolvedCurrentUri ?: currentItem.uri
-                                                coroutineScope.launch {
-                                                    com.inferno.gallery.ui.utils.ClipboardImageHelper.copyImageToClipboard(
-                                                        context = context,
-                                                        uri = uri
-                                                    )
-                                                }
-                                            },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                    if (showQuickLens) {
-                                        ViewerMenuQuickTile(
-                                            iconRes = R.drawable.ic_ms_google_lens,
-                                            label = stringResource(R.string.viewer_quick_lens),
-                                            enabled = currentItem.localExists,
-                                            onClick = {
-                                                showMoreMenu = false
-                                                onLensAction()
-                                            },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                }
-                                androidx.compose.material3.HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                                )
-                            } else {
-                                if (showQuickLens && currentItem != null) {
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.google_lens_title)) },
-                                        leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_google_lens), contentDescription = null) },
-                                        enabled = currentItem.localExists,
-                                        onClick = {
-                                            showMoreMenu = false
-                                            onLensAction()
-                                        }
+                    val overflowItems = buildList {
+                        if (currentItem != null) {
+                            if (showOcrMenuItem) {
+                                add(
+                                    OneUiMenuItem(
+                                        label = "Extract text",
+                                        icon = sparkleIcon,
+                                        onClick = { runViewerTextRecognition() }
                                     )
-                                }
-                                if (showQuickRotate && currentItem != null) {
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.action_rotate)) },
-                                        leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_rotate_right), contentDescription = null) },
+                                )
+                            }
+                            if (!currentItem.isVideo) {
+                                add(
+                                    OneUiMenuItem(
+                                        label = stringResource(R.string.action_rotate),
+                                        icon = refreshIcon,
                                         enabled = currentItem.localExists,
                                         onClick = { onRotateAction() }
                                     )
-                                }
-                                if (showQuickCopyClip && currentItem != null) {
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.action_copy_to_clipboard)) },
-                                        leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_content_copy), contentDescription = null) },
+                                )
+                                add(
+                                    OneUiMenuItem(
+                                        label = stringResource(R.string.action_copy_to_clipboard),
                                         enabled = currentItem.localExists,
                                         onClick = {
-                                            showMoreMenu = false
                                             val uri = resolvedCurrentUri ?: currentItem.uri
                                             coroutineScope.launch {
                                                 com.inferno.gallery.ui.utils.ClipboardImageHelper.copyImageToClipboard(
@@ -3554,183 +3438,130 @@ fun DetailScreen(
                                             }
                                         }
                                     )
-                                }
+                                )
+                                add(
+                                    OneUiMenuItem(
+                                        label = stringResource(R.string.google_lens_title),
+                                        enabled = currentItem.localExists,
+                                        onClick = { onLensAction() }
+                                    )
+                                )
                             }
-
-                            // ── Group 1: Organize ─────────────────────────
-                            val hasOrganizeItems = currentItem != null && (
-                                "move" !in viewerToolbarActions ||
-                                "copy" !in viewerToolbarActions ||
-                                "rename" !in viewerToolbarActions ||
-                                "vault" !in viewerToolbarActions ||
-                                (!currentItem.isVideo && restorablePhotoStack != null)
+                            add(
+                                OneUiMenuItem(
+                                    label = stringResource(R.string.action_move),
+                                    enabled = currentItem.localExists,
+                                    onClick = { showMoveSheet = true }
+                                )
                             )
-                            if (currentItem != null && "move" !in viewerToolbarActions) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.action_move), fontWeight = FontWeight.Medium) },
-                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_drive_file_move), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                            add(
+                                OneUiMenuItem(
+                                    label = stringResource(R.string.action_copy_to_album),
                                     enabled = currentItem.localExists,
-                                    onClick = {
-                                        showMoreMenu = false
-                                        showMoveSheet = true
-                                    }
+                                    onClick = { showCopySheet = true }
                                 )
-                            }
-                            if (currentItem != null && "copy" !in viewerToolbarActions) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.action_copy_to_album), fontWeight = FontWeight.Medium) },
-                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_folder_copy), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                            )
+                            add(
+                                OneUiMenuItem(
+                                    label = stringResource(R.string.action_rename),
+                                    icon = editIcon,
                                     enabled = currentItem.localExists,
-                                    onClick = {
-                                        showMoreMenu = false
-                                        showCopySheet = true
-                                    }
+                                    onClick = { showRenameDialog = true }
                                 )
-                            }
-                            if (currentItem != null && "rename" !in viewerToolbarActions) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.action_rename), fontWeight = FontWeight.Medium) },
-                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_edit), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                            )
+                            add(
+                                OneUiMenuItem(
+                                    label = stringResource(R.string.detail_move_vault),
+                                    icon = lockIcon,
                                     enabled = currentItem.localExists,
-                                    onClick = {
-                                        showMoreMenu = false
-                                        showRenameDialog = true
-                                    }
+                                    onClick = { onVaultAction() }
                                 )
-                            }
-                            if (currentItem != null && "vault" !in viewerToolbarActions) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.detail_move_vault), fontWeight = FontWeight.Medium) },
-                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_visibility_off), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                                    enabled = currentItem.localExists,
-                                    onClick = {
-                                        showMoreMenu = false
-                                        onVaultAction()
-                                    }
-                                )
-                            }
-                            if (currentItem != null && !currentItem.isVideo && restorablePhotoStack != null) {
+                            )
+                            if (!currentItem.isVideo && restorablePhotoStack != null) {
                                 val currentIdLong = currentItem.id.toLongOrNull()
                                 if (currentIdLong != null) {
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.stack_restack_similar, restorablePhotoStack.count), fontWeight = FontWeight.Medium) },
-                                        leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_burst_mode), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    add(
+                                        OneUiMenuItem(
+                                            label = stringResource(R.string.stack_restack_similar, restorablePhotoStack.count),
+                                            onClick = {
+                                                lastUnstackedStack = null
+                                                viewModel.restackPhotoWithSimilar(currentIdLong) { count ->
+                                                    if (count >= 2) {
+                                                        Toast.makeText(
+                                                            context,
+                                                            resources.getString(R.string.stack_restacked_toast, count),
+                                                            Toast.LENGTH_SHORT
+                                                        ).show()
+                                                    }
+                                                }
+                                            }
+                                        )
+                                    )
+                                }
+                            }
+                            if (motionPhotoInfo?.isMotionPhoto == true) {
+                                add(
+                                    OneUiMenuItem(
+                                        label = stringResource(R.string.action_export_motion_mp4),
+                                        icon = videoIcon,
                                         onClick = {
-                                            showMoreMenu = false
-                                            lastUnstackedStack = null
-                                            viewModel.restackPhotoWithSimilar(currentIdLong) { count ->
-                                                if (count >= 2) {
-                                                    Toast.makeText(
-                                                        context,
-                                                        resources.getString(R.string.stack_restacked_toast, count),
-                                                        Toast.LENGTH_SHORT
-                                                    ).show()
+                                            coroutineScope.launch {
+                                                val exported = MotionPhotoHelper.exportMotionVideo(context, currentItem, motionPhotoInfo!!)
+                                                if (exported != null) {
+                                                    Toast.makeText(context, resources.getString(R.string.toast_motion_saved), Toast.LENGTH_SHORT).show()
+                                                } else {
+                                                    Toast.makeText(context, resources.getString(R.string.toast_motion_failed), Toast.LENGTH_SHORT).show()
                                                 }
                                             }
                                         }
                                     )
-                                }
-                            }
-
-                            if (hasOrganizeItems) {
-                                androidx.compose.material3.HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                                 )
                             }
-
-                            // ── Group 2: Media & External ─────────────────
-                            if (currentItem != null && motionPhotoInfo?.isMotionPhoto == true) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.action_export_motion_mp4)) },
-                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_movie), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                                    onClick = {
-                                        showMoreMenu = false
-                                        coroutineScope.launch {
-                                            val exported = MotionPhotoHelper.exportMotionVideo(context, currentItem, motionPhotoInfo!!)
-                                            if (exported != null) {
-                                                Toast.makeText(context, resources.getString(R.string.toast_motion_saved), Toast.LENGTH_SHORT).show()
-                                            } else {
-                                                Toast.makeText(context, resources.getString(R.string.toast_motion_failed), Toast.LENGTH_SHORT).show()
-                                            }
+                            if (!currentItem.isVideo) {
+                                add(
+                                    OneUiMenuItem(
+                                        label = stringResource(R.string.detail_set_wallpaper),
+                                        enabled = currentItem.localExists,
+                                        onClick = { onWallpaperAction() }
+                                    )
+                                )
+                                add(
+                                    OneUiMenuItem(
+                                        label = stringResource(R.string.action_print),
+                                        enabled = currentItem.localExists,
+                                        onClick = {
+                                            val uri = resolvedCurrentUri ?: currentItem.uri
+                                            com.inferno.gallery.ui.utils.PhotoPrintHelper.printPhoto(
+                                                context = context,
+                                                uri = uri,
+                                                jobName = currentItem.name
+                                            )
                                         }
-                                    }
+                                    )
+                                )
+                            } else {
+                                add(
+                                    OneUiMenuItem(
+                                        label = stringResource(R.string.action_trim_video),
+                                        icon = videoIcon,
+                                        enabled = currentItem.localExists,
+                                        onClick = { onNavigateToVideoTrimmer(resolvedCurrentUri ?: currentItem.uri) }
+                                    )
+                                )
+                                add(
+                                    OneUiMenuItem(
+                                        label = stringResource(R.string.action_extract_frame),
+                                        icon = cameraIcon,
+                                        enabled = currentItem.localExists,
+                                        onClick = { onNavigateToFrameExtractor(resolvedCurrentUri ?: currentItem.uri) }
+                                    )
                                 )
                             }
-                            if (currentItem != null && !currentItem.isVideo && "wallpaper" !in viewerToolbarActions) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.detail_set_wallpaper)) },
-                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_image), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                            add(
+                                OneUiMenuItem(
+                                    label = stringResource(R.string.action_open_with),
                                     enabled = currentItem.localExists,
                                     onClick = {
-                                        showMoreMenu = false
-                                        onWallpaperAction()
-                                    }
-                                )
-                            }
-                            if (currentItem != null && !currentItem.isVideo && "print" !in viewerToolbarActions) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.action_print)) },
-                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_print), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                                    enabled = currentItem.localExists,
-                                    onClick = {
-                                        showMoreMenu = false
-                                        val uri = resolvedCurrentUri ?: currentItem.uri
-                                        com.inferno.gallery.ui.utils.PhotoPrintHelper.printPhoto(
-                                            context = context,
-                                            uri = uri,
-                                            jobName = currentItem.name
-                                        )
-                                    }
-                                )
-                            }
-                            if (currentItem != null && currentItem.isVideo) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.action_trim_video)) },
-                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_movie), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                                    enabled = currentItem.localExists,
-                                    onClick = {
-                                        showMoreMenu = false
-                                        val uri = resolvedCurrentUri ?: currentItem.uri
-                                        onNavigateToVideoTrimmer(uri)
-                                    }
-                                )
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.action_extract_frame)) },
-                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_photo_camera), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                                    enabled = currentItem.localExists,
-                                    onClick = {
-                                        showMoreMenu = false
-                                        val uri = resolvedCurrentUri ?: currentItem.uri
-                                        onNavigateToFrameExtractor(uri)
-                                    }
-                                )
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.action_open_external_editor)) },
-                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_open_in_new), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                                    enabled = currentItem.localExists,
-                                    onClick = {
-                                        showMoreMenu = false
-                                        val uri = resolvedCurrentUri ?: currentItem.uri
-                                        val editIntent = Intent(Intent.ACTION_EDIT).apply {
-                                            setDataAndType(uri, "video/*")
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                                        }
-                                        try {
-                                            context.startActivity(Intent.createChooser(editIntent, resources.getString(R.string.chooser_edit_media)))
-                                        } catch (_: Exception) {
-                                            android.widget.Toast.makeText(context, resources.getString(R.string.toast_no_editor), android.widget.Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                )
-                            }
-                            if (currentItem != null) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.action_open_with)) },
-                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_open_in_new), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                                    enabled = currentItem.localExists,
-                                    onClick = {
-                                        showMoreMenu = false
                                         val uri = resolvedCurrentUri ?: currentItem.uri
                                         val mimeType = context.contentResolver.getType(uri) ?: if (currentItem.isVideo) "video/*" else "image/*"
                                         val viewIntent = Intent(Intent.ACTION_VIEW).apply {
@@ -3739,97 +3570,39 @@ fun DetailScreen(
                                         }
                                         try {
                                             context.startActivity(Intent.createChooser(viewIntent, resources.getString(R.string.action_open_with)))
-                                        } catch (e: Exception) {
+                                        } catch (_: Exception) {
                                             Toast.makeText(context, resources.getString(R.string.toast_no_app_open), Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                 )
-                            }
-
-                            // ── Hidden core toolbar actions (if customized off dock) ──
-                            if (currentItem != null && "share" !in viewerToolbarActions) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.detail_share)) },
-                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_share), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                                    enabled = currentItem.localExists,
-                                    onClick = {
-                                        showMoreMenu = false
-                                        onShareAction()
-                                    }
-                                )
-                            }
-                            if (currentItem != null && "favorite" !in viewerToolbarActions) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(if (isFavorite) R.string.detail_unfavorite else R.string.detail_favorite)) },
-                                    leadingIcon = { Icon(if (isFavorite) ImageVector.vectorResource(R.drawable.ic_ms_favorite_filled) else ImageVector.vectorResource(R.drawable.ic_ms_favorite), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                                    onClick = {
-                                        showMoreMenu = false
-                                        onFavoriteAction()
-                                    }
-                                )
-                            }
-                            if (currentItem != null && "edit" !in viewerToolbarActions) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(if (currentItem.isVideo) R.string.action_edit else R.string.detail_edit)) },
-                                    leadingIcon = { Icon(ImageVector.vectorResource(if (currentItem.isVideo) R.drawable.ic_ms_edit else R.drawable.ic_ms_tune), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                                    enabled = currentItem.localExists,
-                                    onClick = {
-                                        showMoreMenu = false
-                                        onEditAction()
-                                    }
-                                )
-                            }
-                            if (currentItem != null && "info" !in viewerToolbarActions) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.detail_details)) },
-                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_info), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                                    onClick = {
-                                        showMoreMenu = false
-                                        showInfoCard = true
-                                    }
-                                )
-                            }
-                            if (currentItem != null && "delete" !in viewerToolbarActions) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.detail_delete), color = MaterialTheme.colorScheme.error) },
-                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_delete), contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-                                    onClick = {
-                                        showMoreMenu = false
-                                        onDeleteAction()
-                                    }
-                                )
-                            }
-
-                            androidx.compose.material3.HorizontalDivider(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                            )
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        stringResource(R.string.customize_toolbars_title),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        ImageVector.vectorResource(R.drawable.ic_ms_settings),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                },
-                                onClick = {
-                                    showMoreMenu = false
-                                    onNavigateToCustomizeToolbars?.invoke()
-                                }
                             )
                         }
+                        if (onNavigateToCustomizeToolbars != null) {
+                            add(
+                                OneUiMenuItem(
+                                    label = stringResource(R.string.customize_toolbars_title),
+                                    icon = settingsIcon,
+                                    onClick = { onNavigateToCustomizeToolbars.invoke() }
+                                )
+                            )
                         }
                     }
+
+                    OneUiPopupMenu(
+                        expanded = showMoreMenu,
+                        onDismissRequest = {
+                            showMoreMenu = false
+                            flushPendingRotation()
+                        },
+                        items = overflowItems,
+                        hazeState = viewerHazeState,
+                        offset = androidx.compose.ui.unit.IntOffset(0, with(density) { 56.dp.roundToPx() })
+                    )
                 }
             }
         }
+
+        val activeSiDescription = currentItem?.let { siMediaDescriptions[it.uri.toString()] }
 
         ExifDetailsSheet(
             isOpen = showInfoCard,
@@ -3846,8 +3619,37 @@ fun DetailScreen(
                         }
                     }
                 }
-            }
+            },
+            siDescription = activeSiDescription
         )
+
+        if (showAskSiSheet && currentItem != null) {
+            AskSystemIntelligenceSheet(
+                item = currentItem,
+                siStatus = siStatus,
+                siDescription = activeSiDescription,
+                siAskState = siAskState,
+                onAsk = { prompt, preferPeer, allowCloud ->
+                    viewModel.askSystemIntelligenceAboutPhoto(
+                        uri = resolvedCurrentUri ?: currentItem.uri,
+                        prompt = prompt,
+                        preferPeerOffload = preferPeer,
+                        allowCloud = allowCloud
+                    )
+                },
+                onOpenSiSettings = {
+                    SystemIntelligenceClient.openSystemIntelligenceSettings(context)
+                },
+                onRefreshStatus = {
+                    viewModel.refreshSystemIntelligenceStatus()
+                    viewModel.loadSiMediaDescription(currentItem.uri, currentItem.path)
+                },
+                onDismiss = {
+                    showAskSiSheet = false
+                    viewModel.clearSiAskState()
+                }
+            )
+        }
 
         val tipMotionDismissed by settingsRepo.tipMotionPhotoDismissedFlow.collectAsState(initial = true)
         if (!tipMotionDismissed && motionPhotoInfo?.isMotionPhoto == true && showUi) {
@@ -3867,20 +3669,18 @@ fun DetailScreen(
             )
         }
 
-        // ── Floating Action Dock & Motion Photo Control ──
+        // ── One UI 9 Filmstrip Scrubber (49dp) + Floating 56dp Glass 5-Icon Bottom Pill ──
         AnimatedVisibility(
             visible = showUi && !hasNavigatedBack && !isPredictiveBacking && (launchBounds == null || transitionProgress > 0.65f),
-            enter = fadeIn(MotionTokens.gentleSpring()) +
-                    slideInVertically(MotionTokens.gentleSpring()) { it } +
-                    scaleIn(MotionTokens.snappySpring()),
-            exit  = fadeOut(MotionTokens.fastEffectsSpec()) +
-                    slideOutVertically(MotionTokens.fastEffectsSpec()) { it } +
-                    scaleOut(MotionTokens.fastEffectsSpec()),
+            enter = fadeIn(tween(OneUiDuration.Default, easing = OneUiEasing.Default)) +
+                slideInVertically(tween(OneUiDuration.Default, easing = OneUiEasing.Default)) { it / 2 },
+            exit = fadeOut(tween(OneUiDuration.Short)) +
+                slideOutVertically(tween(OneUiDuration.Short, easing = OneUiEasing.Exit)) { it / 2 },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .graphicsLayer { alpha = bgAlpha }
-                .padding(bottom = 16.dp)
+                .padding(bottom = OneUiDimens.BottomNavOffset)
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -3966,8 +3766,8 @@ fun DetailScreen(
                 val unstackedSnapshot = lastUnstackedStack
                 AnimatedVisibility(
                     visible = activePhotoStack == null && unstackedSnapshot != null && currentItem != null && !currentItem.isVideo,
-                    enter = fadeIn() + slideInVertically { it / 3 },
-                    exit = fadeOut() + slideOutVertically { it / 3 }
+                    enter = fadeIn(tween(OneUiDuration.Short)) + slideInVertically(tween(OneUiDuration.Default, easing = OneUiEasing.Default)) { it / 3 },
+                    exit = fadeOut(tween(OneUiDuration.Short)) + slideOutVertically(tween(OneUiDuration.Short)) { it / 3 }
                 ) {
                     if (unstackedSnapshot != null) {
                         com.inferno.gallery.ui.components.PhotoStackUnstackedUndoPill(
@@ -3979,81 +3779,98 @@ fun DetailScreen(
                     }
                 }
 
-                if (motionPhotoInfo?.isMotionPhoto == true) {
-                    Surface(
-                        onClick = {
-                            isMotionLooping = !isMotionLooping
-                            isMotionPlaying = isMotionLooping
-                        },
-                        shape = ShapeFull,
-                        color = if (isMotionPlaying) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.85f),
-                        contentColor = if (isMotionPlaying) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                        shadowElevation = 2.dp,
-                        modifier = Modifier.height(30.dp)
+                // Contextual bottom-end OCR button + Motion Photo pill above filmstrip
+                val showContextualOcr = viewerTextSelectionEnabled &&
+                    isOcrSupported &&
+                    currentItem != null &&
+                    !currentItem.isVideo &&
+                    currentItem.localExists
+                if (motionPhotoInfo?.isMotionPhoto == true || showContextualOcr) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_motion_photos_on),
-                                contentDescription = stringResource(R.string.cd_motion_photo),
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.badge_live_photo),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.5.sp,
-                                    fontSize = 11.sp
+                        if (motionPhotoInfo?.isMotionPhoto == true) {
+                            Row(
+                                modifier = Modifier
+                                    .height(32.dp)
+                                    .oneUiGlass(viewerHazeState, CircleShape)
+                                    .recoilClickable(RecoilKind.Button, CircleShape) {
+                                        isMotionLooping = !isMotionLooping
+                                        isMotionPlaying = isMotionLooping
+                                    }
+                                    .padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_motion_photos_on), // ONEUI-FALLBACK: motion_photos
+                                    contentDescription = stringResource(R.string.cd_motion_photo),
+                                    tint = if (isMotionPlaying) OneUi.colors.accent else OneUi.colors.onSurface,
+                                    modifier = Modifier.size(15.dp)
                                 )
+                                Text(
+                                    text = stringResource(R.string.badge_live_photo),
+                                    style = OneUi.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (isMotionPlaying) OneUi.colors.accent else OneUi.colors.onSurface
+                                )
+                            }
+                        } else {
+                            Spacer(modifier = Modifier.width(1.dp))
+                        }
+
+                        if (showContextualOcr) {
+                            val isActiveForCurrent = textSelectionModeActive &&
+                                textSelectionOwnerMediaId == currentItem?.id
+                            com.inferno.gallery.ui.components.ViewerTopTextIconButton(
+                                isRecognizing = isOcrRecognizing,
+                                isActive = isActiveForCurrent,
+                                onClick = {
+                                    userInteractionTrigger++
+                                    runViewerTextRecognition()
+                                }
                             )
                         }
                     }
+                }
+
+                // 49dp Filmstrip scrubber above bottom action pill (phone_viewer.png / tab_viewer.png)
+                if (viewerFilmstripEnabled && galleryItems.size > 1 && bucketName != "Trash" && activePhotoStack == null) {
+                    ViewerFilmstripRow(
+                        galleryItems = galleryItems,
+                        currentPage = pagerState.currentPage,
+                        onThumbnailClick = { targetIdx ->
+                            userInteractionTrigger++
+                            coroutineScope.launch {
+                                pagerState.animateScrollToPage(targetIdx)
+                            }
+                        },
+                        onScrollInProgress = { scrolling ->
+                            isFilmstripScrolling = scrolling
+                            if (scrolling) userInteractionTrigger++
+                        }
+                    )
                 }
 
                 ViewerActionButtonsRow(
                     currentItem = currentItem,
                     isTrash = bucketName == "Trash",
                     isFavorite = isFavorite,
-                    actions = viewerToolbarActions,
+                    hazeState = viewerHazeState,
                     onRestore = onRestoreAction,
                     onPermanentDelete = onPermanentDeleteAction,
                     onShare = onShareAction,
                     onEdit = onEditAction,
+                    onAskAi = {
+                        userInteractionTrigger++
+                        showAskSiSheet = true
+                    },
                     onFavorite = onFavoriteAction,
                     onDelete = onDeleteAction,
-                    onInfo = { showInfoCard = true },
-                    onMove = { showMoveSheet = true },
-                    onVault = onVaultAction,
-                    onWallpaper = onWallpaperAction,
-                    onRotate = onRotateAction,
-                    onCopy = { showCopySheet = true },
-                    onCopyClipboard = {
-                        val item = currentItem ?: return@ViewerActionButtonsRow
-                        val uri = resolvedCurrentUri ?: item.uri
-                        coroutineScope.launch {
-                            com.inferno.gallery.ui.utils.ClipboardImageHelper.copyImageToClipboard(
-                                context = context,
-                                uri = uri
-                            )
-                        }
-                    },
-                    onRename = { showRenameDialog = true },
-                    onPrint = {
-                        val item = currentItem ?: return@ViewerActionButtonsRow
-                        val uri = resolvedCurrentUri ?: item.uri
-                        com.inferno.gallery.ui.utils.PhotoPrintHelper.printPhoto(
-                            context = context,
-                            uri = uri,
-                            jobName = item.name
-                        )
-                    },
                     modifier = Modifier
-                        .padding(horizontal = 20.dp)
-                        .fillMaxWidth()
-                        .widthIn(max = 380.dp)
                         .pointerInput(Unit) {
                             awaitEachGesture {
                                 awaitFirstDown(requireUnconsumed = false)
@@ -4079,89 +3896,74 @@ fun DetailScreen(
             stringResource(R.string.stack_keep_this_confirm_body_many, count) + sizeSuffix
         }
 
-        AlertDialog(
+        val c = OneUi.colors
+        OneUiDialog(
             onDismissRequest = { pendingKeepBestConfirm = null },
-            shape = com.inferno.gallery.ui.theme.ShapeExtraLarge,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            icon = {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_delete),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error
+            title = stringResource(R.string.stack_keep_this_confirm_title),
+            buttons = {
+                OneUiTextButton(
+                    text = stringResource(R.string.action_cancel),
+                    onClick = { pendingKeepBestConfirm = null }
                 )
-            },
-            title = {
-                Text(
-                    text = stringResource(R.string.stack_keep_this_confirm_title),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                )
-            },
-            text = {
-                Text(
-                    text = bodyText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                androidx.compose.material3.Button(
-                    onClick = {
-                        pendingKeepBestConfirm = null
-                        val currentStack = activePhotoStack
-                        if (currentStack != null && bestShotId != currentStack.bestShotId) {
-                            viewModel.setPhotoStackBestShot(currentStack, bestShotId)
-                        }
-                        val contentUris = extras.mapNotNull { item ->
-                            if (item.uri.toString().startsWith("content://")) {
-                                com.inferno.gallery.data.MediaUriUtils.normalizeMediaUri(item.uri)
-                            } else null
-                        }
-                        if (contentUris.isNotEmpty()) {
-                            pendingKeepBestBestId = bestShotId
-                            pendingKeepBestTrashUris = extras.map { it.uri.toString() }
-                            coroutineScope.launch(Dispatchers.IO) {
-                                try {
-                                    val trashIntent = MediaStore.createTrashRequest(
-                                        context.contentResolver,
-                                        contentUris,
-                                        true
-                                    )
-                                    val request = IntentSenderRequest.Builder(trashIntent.intentSender).build()
-                                    withContext(Dispatchers.Main) {
-                                        keepBestTrashLauncher.launch(request)
-                                    }
-                                } catch (e: Exception) {
-                                    withContext(Dispatchers.Main) {
-                                        pendingKeepBestTrashUris = emptyList()
-                                        pendingKeepBestBestId = null
-                                        Toast.makeText(
-                                            context,
-                                            resources.getString(R.string.toast_unable_trash_extras, e.message ?: ""),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(c.negative)
+                        .recoilClickable(RecoilKind.Button, CircleShape) {
+                            pendingKeepBestConfirm = null
+                            val currentStack = activePhotoStack
+                            if (currentStack != null && bestShotId != currentStack.bestShotId) {
+                                viewModel.setPhotoStackBestShot(currentStack, bestShotId)
+                            }
+                            val contentUris = extras.mapNotNull { item ->
+                                if (item.uri.toString().startsWith("content://")) {
+                                    com.inferno.gallery.data.MediaUriUtils.normalizeMediaUri(item.uri)
+                                } else null
+                            }
+                            if (contentUris.isNotEmpty()) {
+                                pendingKeepBestBestId = bestShotId
+                                pendingKeepBestTrashUris = extras.map { it.uri.toString() }
+                                coroutineScope.launch(Dispatchers.IO) {
+                                    try {
+                                        val trashIntent = MediaStore.createTrashRequest(
+                                            context.contentResolver,
+                                            contentUris,
+                                            true
+                                        )
+                                        val request = IntentSenderRequest.Builder(trashIntent.intentSender).build()
+                                        withContext(Dispatchers.Main) {
+                                            keepBestTrashLauncher.launch(request)
+                                        }
+                                    } catch (e: Exception) {
+                                        withContext(Dispatchers.Main) {
+                                            pendingKeepBestTrashUris = emptyList()
+                                            pendingKeepBestBestId = null
+                                            Toast.makeText(
+                                                context,
+                                                resources.getString(R.string.toast_unable_trash_extras, e.message ?: ""),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
                                     }
                                 }
                             }
                         }
-                    },
-                    shape = ShapeFull,
-                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
+                        .padding(horizontal = 20.dp, vertical = 11.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.stack_keep_best_confirm_action),
+                        style = OneUi.type.button,
+                        color = OneUiGray.G01
                     )
-                ) {
-                    Text(stringResource(R.string.stack_keep_best_confirm_action))
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { pendingKeepBestConfirm = null },
-                    shape = ShapeFull
-                ) {
-                    Text(stringResource(R.string.action_cancel))
                 }
             }
-        )
+        ) {
+            Text(
+                text = bodyText,
+                style = OneUi.type.body,
+                color = c.onSurfaceVariant
+            )
+        }
     }
 
     if (showCutoutDownloadSheet) {
@@ -4228,6 +4030,7 @@ private fun ViewerFilmstripRow(
     onScrollInProgress: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val c = OneUi.colors
     val listState = rememberLazyListState()
     LaunchedEffect(listState.isScrollInProgress) {
         onScrollInProgress(listState.isScrollInProgress)
@@ -4236,10 +4039,9 @@ private fun ViewerFilmstripRow(
     val density = LocalDensity.current
     val screenWidth = configuration.screenWidthDp.dp
 
-    // Center the active thumbnail when currentPage changes
     LaunchedEffect(currentPage, galleryItems.size) {
         if (galleryItems.isNotEmpty() && currentPage in galleryItems.indices) {
-            val offset = with(density) { -(screenWidth / 2 - 24.dp).roundToPx() }
+            val offset = with(density) { -(screenWidth / 2 - 18.dp).roundToPx() }
             listState.animateScrollToItem(index = currentPage, scrollOffset = offset)
         }
     }
@@ -4251,36 +4053,40 @@ private fun ViewerFilmstripRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(49.dp)
     ) {
         itemsIndexed(
             items = galleryItems,
             key = { _, item -> item.id }
         ) { index, item ->
             val isSelected = index == currentPage
-            val alpha by animateFloatAsState(
-                targetValue = if (isSelected) 1f else 0.80f,
-                animationSpec = MotionTokens.fastEffectsSpec(),
-                label = "filmstrip_alpha"
+            val frameWidth by animateDpAsState(
+                targetValue = if (isSelected) 33.dp else 27.dp,
+                animationSpec = tween(OneUiDuration.GoToTop, easing = OneUiEasing.Default),
+                label = "filmstripW"
             )
-            val borderStroke = if (isSelected) {
-                BorderStroke(2.dp, Color.White)
-            } else {
-                null
-            }
+            val frameHeight by animateDpAsState(
+                targetValue = if (isSelected) 44.dp else 36.dp,
+                animationSpec = tween(OneUiDuration.GoToTop, easing = OneUiEasing.Default),
+                label = "filmstripH"
+            )
+            val alpha by animateFloatAsState(
+                targetValue = if (isSelected) 1f else 0.78f,
+                animationSpec = tween(OneUiDuration.Short),
+                label = "filmstripAlpha"
+            )
 
             Box(
                 modifier = Modifier
-                    .size(width = 38.dp, height = 50.dp)
-                    .clip(ShapeExtraSmall)
+                    .padding(horizontal = if (isSelected) 4.dp else 0.dp)
+                    .size(width = frameWidth, height = frameHeight)
+                    .clip(OneUiShapes.Mini)
                     .then(
-                        if (borderStroke != null) Modifier.border(borderStroke, ShapeExtraSmall)
+                        if (isSelected) Modifier.border(BorderStroke(2.dp, c.accent), OneUiShapes.Mini)
                         else Modifier
                     )
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                    .clickable {
-                        onThumbnailClick(index)
-                    }
+                    .background(c.surfaceContainer)
+                    .clickable { onThumbnailClick(index) }
             ) {
                 AsyncImage(
                     model = item.uri,
@@ -4296,15 +4102,15 @@ private fun ViewerFilmstripRow(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(2.dp)
-                            .size(14.dp)
-                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.65f), ShapeFull),
+                            .size(12.dp)
+                            .background(Color.Black.copy(alpha = 0.65f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_play_arrow),
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_play_arrow), // ONEUI-FALLBACK: play_arrow
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.surface,
-                            modifier = Modifier.size(10.dp)
+                            tint = Color.White,
+                            modifier = Modifier.size(8.dp)
                         )
                     }
                 }
@@ -4313,245 +4119,635 @@ private fun ViewerFilmstripRow(
     }
 }
 
+/**
+ * One UI 9 floating 56dp glass 5-icon bottom pill (`phone_viewer.png` & `tab_viewer.png`):
+ * Favourite, Edit, Ask AI / Photo Assist, Share, Delete — each in an equal 48×48dp recoil slot.
+ */
 @Composable
 private fun ViewerActionButtonsRow(
     currentItem: GalleryItem?,
     isTrash: Boolean,
     isFavorite: Boolean,
-    actions: List<String> = com.inferno.gallery.ui.model.ViewerToolbarAction.DEFAULTS,
+    hazeState: HazeState,
     onRestore: () -> Unit,
     onPermanentDelete: () -> Unit,
     onShare: () -> Unit,
     onEdit: () -> Unit,
+    onAskAi: () -> Unit,
     onFavorite: () -> Unit,
     onDelete: () -> Unit,
-    onInfo: () -> Unit,
-    onMove: () -> Unit = {},
-    onVault: () -> Unit = {},
-    onWallpaper: () -> Unit = {},
-    onRotate: () -> Unit = {},
-    onCopy: () -> Unit = {},
-    onCopyClipboard: () -> Unit = {},
-    onRename: () -> Unit = {},
-    onPrint: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    com.inferno.gallery.ui.components.LayeredToolPill(
+    val c = OneUi.colors
+    Row(
         modifier = modifier
+            .height(OneUiDimens.BottomNavHeight)
+            .oneUiGlass(hazeState, CircleShape)
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-            if (isTrash) {
-                // 1. Restore
-                ViewerToolTile(
-                    icon = ImageVector.vectorResource(R.drawable.ic_ms_refresh),
-                    contentDescription = stringResource(R.string.action_restore),
-                    onClick = onRestore,
-                    tileShape = getViewerSegmentShape(index = 0, total = 2),
-                    modifier = Modifier.weight(1f)
-                )
-
-                // 2. Permanently Delete
-                ViewerToolTile(
-                    icon = ImageVector.vectorResource(R.drawable.ic_ms_delete),
-                    contentDescription = stringResource(R.string.cd_perm_delete),
-                    onClick = onPermanentDelete,
-                    tileShape = getViewerSegmentShape(index = 1, total = 2),
-                    modifier = Modifier.weight(1f)
-                )
-            } else {
-                val total = actions.size
-                actions.forEachIndexed { index, actionId ->
-                    val tileShape = getViewerSegmentShape(index = index, total = total)
-                    when (actionId) {
-                        "share" -> ViewerToolTile(
-                            icon = ImageVector.vectorResource(R.drawable.ic_ms_share),
-                            contentDescription = stringResource(R.string.detail_share),
-                            enabled = currentItem?.localExists == true,
-                            onClick = onShare,
-                            tileShape = tileShape,
-                            modifier = Modifier.weight(1f)
-                        )
-                        "favorite" -> {
-                            val favoriteHarmonized = com.inferno.gallery.ui.theme.LocalHarmonizedColors.current.favorite
-                            var heartBounce by remember { mutableStateOf(false) }
-                            val heartScale by animateFloatAsState(
-                                targetValue = if (heartBounce) 1.45f else 1f,
-                                animationSpec = MotionTokens.bouncySpring(),
-                                label = "heartScale",
-                                finishedListener = { if (heartBounce) heartBounce = false }
-                            )
-                            ViewerToolTile(
-                                icon = if (isFavorite) ImageVector.vectorResource(R.drawable.ic_ms_favorite_filled) else ImageVector.vectorResource(R.drawable.ic_ms_favorite),
-                                contentDescription = stringResource(R.string.detail_favorite),
-                                tint = if (isFavorite) favoriteHarmonized else MaterialTheme.colorScheme.onSurface,
-                                iconModifier = Modifier.graphicsLayer {
-                                    scaleX = heartScale
-                                    scaleY = heartScale
-                                },
-                                onClick = {
-                                    heartBounce = true
-                                    onFavorite()
-                                },
-                                tileShape = tileShape,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        "edit" -> ViewerToolTile(
-                            icon = ImageVector.vectorResource(if (currentItem?.isVideo == true) R.drawable.ic_ms_edit else R.drawable.ic_ms_tune),
-                            contentDescription = stringResource(if (currentItem?.isVideo == true) R.string.action_edit else R.string.detail_edit),
-                            enabled = currentItem?.localExists == true,
-                            onClick = onEdit,
-                            tileShape = tileShape,
-                            modifier = Modifier.weight(1f)
-                        )
-                        "info" -> ViewerToolTile(
-                            icon = ImageVector.vectorResource(R.drawable.ic_ms_info),
-                            contentDescription = stringResource(R.string.detail_details),
-                            onClick = onInfo,
-                            tileShape = tileShape,
-                            modifier = Modifier.weight(1f)
-                        )
-                        "delete" -> ViewerToolTile(
-                            icon = ImageVector.vectorResource(R.drawable.ic_ms_delete),
-                            contentDescription = stringResource(R.string.detail_delete),
-                            tint = MaterialTheme.colorScheme.error,
-                            onClick = onDelete,
-                            tileShape = tileShape,
-                            modifier = Modifier.weight(1f)
-                        )
-                        "move" -> ViewerToolTile(
-                            icon = ImageVector.vectorResource(R.drawable.ic_ms_drive_file_move),
-                            contentDescription = stringResource(R.string.action_move),
-                            enabled = currentItem?.localExists == true,
-                            onClick = onMove,
-                            tileShape = tileShape,
-                            modifier = Modifier.weight(1f)
-                        )
-                        "vault" -> ViewerToolTile(
-                            icon = ImageVector.vectorResource(R.drawable.ic_ms_visibility_off),
-                            contentDescription = stringResource(R.string.detail_move_vault),
-                            enabled = currentItem?.localExists == true,
-                            onClick = onVault,
-                            tileShape = tileShape,
-                            modifier = Modifier.weight(1f)
-                        )
-                        "wallpaper" -> ViewerToolTile(
-                            icon = ImageVector.vectorResource(R.drawable.ic_ms_image),
-                            contentDescription = stringResource(R.string.detail_set_wallpaper),
-                            enabled = currentItem?.localExists == true && currentItem?.isVideo != true,
-                            onClick = onWallpaper,
-                            tileShape = tileShape,
-                            modifier = Modifier.weight(1f)
-                        )
-                        "rotate" -> ViewerToolTile(
-                            icon = ImageVector.vectorResource(R.drawable.ic_ms_rotate_right),
-                            contentDescription = stringResource(R.string.action_rotate),
-                            enabled = currentItem?.localExists == true && currentItem?.isVideo != true,
-                            onClick = onRotate,
-                            tileShape = tileShape,
-                            modifier = Modifier.weight(1f)
-                        )
-                        "copy" -> ViewerToolTile(
-                            icon = ImageVector.vectorResource(R.drawable.ic_ms_folder_copy),
-                            contentDescription = stringResource(R.string.action_copy_to_album),
-                            enabled = currentItem?.localExists == true,
-                            onClick = onCopy,
-                            tileShape = tileShape,
-                            modifier = Modifier.weight(1f)
-                        )
-                        "copy_clipboard" -> ViewerToolTile(
-                            icon = ImageVector.vectorResource(R.drawable.ic_ms_content_copy),
-                            contentDescription = stringResource(R.string.action_copy_to_clipboard),
-                            enabled = currentItem?.localExists == true && currentItem?.isVideo != true,
-                            onClick = onCopyClipboard,
-                            tileShape = tileShape,
-                            modifier = Modifier.weight(1f)
-                        )
-                        "rename" -> ViewerToolTile(
-                            icon = ImageVector.vectorResource(R.drawable.ic_ms_edit),
-                            contentDescription = stringResource(R.string.action_rename),
-                            enabled = currentItem?.localExists == true,
-                            onClick = onRename,
-                            tileShape = tileShape,
-                            modifier = Modifier.weight(1f)
-                        )
-                        "print" -> ViewerToolTile(
-                            icon = ImageVector.vectorResource(R.drawable.ic_ms_print),
-                            contentDescription = stringResource(R.string.action_print),
-                            enabled = currentItem?.localExists == true && currentItem?.isVideo != true,
-                            onClick = onPrint,
-                            tileShape = tileShape,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
+        if (isTrash) {
+            ViewerGlassActionButton(
+                iconRes = OneUiIcons.Refresh,
+                contentDescription = stringResource(R.string.action_restore),
+                tint = c.onSurface,
+                onClick = onRestore
+            )
+            ViewerGlassActionButton(
+                iconRes = OneUiIcons.Delete,
+                contentDescription = stringResource(R.string.cd_perm_delete),
+                tint = c.negative,
+                onClick = onPermanentDelete
+            )
+        } else {
+            // 1. Favourite
+            ViewerGlassActionButton(
+                iconRes = if (isFavorite) OneUiIcons.FavoriteFilled else OneUiIcons.Favorite,
+                contentDescription = stringResource(R.string.detail_favorite),
+                tint = if (isFavorite) c.negative else c.onSurface,
+                onClick = onFavorite
+            )
+            // 2. Edit
+            ViewerGlassActionButton(
+                iconRes = OneUiIcons.Edit,
+                contentDescription = stringResource(if (currentItem?.isVideo == true) R.string.action_edit else R.string.detail_edit),
+                tint = c.onSurface,
+                enabled = currentItem?.localExists == true,
+                onClick = onEdit
+            )
+            // 3. Ask AI / Photo Assist
+            ViewerGlassActionButton(
+                iconRes = OneUiIcons.SparkleAi,
+                contentDescription = "Ask System Intelligence",
+                tint = c.onSurface,
+                onClick = onAskAi
+            )
+            // 4. Share
+            ViewerGlassActionButton(
+                iconRes = OneUiIcons.Share,
+                contentDescription = stringResource(R.string.detail_share),
+                tint = c.onSurface,
+                enabled = currentItem?.localExists == true,
+                onClick = onShare
+            )
+            // 5. Delete
+            ViewerGlassActionButton(
+                iconRes = OneUiIcons.Delete,
+                contentDescription = stringResource(R.string.detail_delete),
+                tint = c.onSurface,
+                onClick = onDelete
+            )
         }
     }
-
-private fun getViewerSegmentShape(index: Int, total: Int, outerCorner: Dp = 26.dp, innerCorner: Dp = 6.dp): Shape =
-    com.inferno.gallery.ui.theme.getSegmentShape(index, total, outerCorner, innerCorner)
-
-@Composable
-private fun ViewerToolTile(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    tint: Color = MaterialTheme.colorScheme.onSurface,
-    iconModifier: Modifier = Modifier,
-    tileShape: Shape = RoundedCornerShape(6.dp),
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest
-) {
-    com.inferno.gallery.ui.components.LayeredToolTile(
-        icon = icon,
-        contentDescription = contentDescription,
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        tint = tint,
-        iconModifier = iconModifier,
-        tileShape = tileShape,
-        containerColor = containerColor
-    )
 }
 
 @Composable
-private fun ViewerMenuQuickTile(
+private fun ViewerGlassActionButton(
     iconRes: Int,
-    label: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    contentDescription: String,
+    tint: Color,
+    enabled: Boolean = true,
+    onClick: () -> Unit
 ) {
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-        modifier = modifier
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .recoilClickable(RecoilKind.Button, CircleShape, enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
+        Icon(
+            painter = OneUiIcons.painter(iconRes),
+            contentDescription = contentDescription,
+            tint = tint.copy(alpha = if (enabled) 1f else 0.4f),
+            modifier = Modifier.size(OneUiDimens.IconSize)
+        )
+    }
+}
+
+/**
+ * One UI 9 28dp-top-corner bottom sheet for "Ask System Intelligence" visual Q&A,
+ * automatic indexed description, OCR text, quick prompt chips, and custom questions.
+ */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun AskSystemIntelligenceSheet(
+    item: GalleryItem,
+    siStatus: SiStatus,
+    siDescription: SiDescription?,
+    siAskState: SiAskUiState,
+    onAsk: (prompt: String, preferPeerOffload: Boolean, allowCloud: Boolean) -> Unit,
+    onOpenSiSettings: () -> Unit,
+    onRefreshStatus: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val c = OneUi.colors
+    val context = LocalContext.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var questionText by remember { mutableStateOf("") }
+    var preferPeerOffload by remember { mutableStateOf(false) }
+    var allowCloud by remember { mutableStateOf(false) }
+
+    val siPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        onRefreshStatus()
+    }
+
+    val quickPrompts = remember {
+        listOf(
+            "Describe photo",
+            "Extract all text",
+            "Summarize document",
+            "Identify landmark/object"
+        )
+    }
+
+    val aiGradient = remember {
+        Brush.horizontalGradient(
+            colors = listOf(Color(0xFF8A5CFF), Color(0xFF3E6BFF), Color(0xFF2FC6F5))
+        )
+    }
+
+    val copyToClipboard: (String, String) -> Unit = { label, text ->
+        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        cm?.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
+        Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = c.background,
+        dragHandle = { OneUiSheetHandle() }
+    ) {
+        val shortHeight = LocalConfiguration.current.screenHeightDp < 480
         Column(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 9.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = if (shortHeight) (LocalConfiguration.current.screenHeightDp * 0.60f).dp else 680.dp)
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(bottom = 14.dp)
         ) {
-            Icon(
-                imageVector = ImageVector.vectorResource(iconRes),
-                contentDescription = label,
-                modifier = Modifier.size(19.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 10.5.sp
-                ),
-                color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            // Sheet Header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF8A5CFF).copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = OneUiIcons.painter(OneUiIcons.SparkleAi),
+                            contentDescription = null,
+                            tint = c.accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = "Ask System Intelligence",
+                            style = OneUi.type.subpageTitle,
+                            color = c.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (siStatus.isConnected) {
+                            val engineLabel = buildString {
+                                append(siStatus.localLlmName.ifBlank { "Gemini Nano (AICore)" })
+                                if (siStatus.peerOffloadReady && siStatus.peerName.isNotBlank()) {
+                                    append(" · ${siStatus.peerName}")
+                                }
+                            }
+                            Text(
+                                text = engineLabel,
+                                style = OneUi.type.caption,
+                                color = c.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(c.surfaceContainer)
+                        .recoilClickable(RecoilKind.Button, CircleShape, onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = OneUiIcons.painter(OneUiIcons.Close),
+                        contentDescription = stringResource(R.string.action_close),
+                        tint = c.onSurface,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Connection / Permission prompt if not connected
+                if (!siStatus.isConnected) {
+                    OneUiCardGroup {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            val title = when (siStatus.state) {
+                                SiConnectionState.NOT_INSTALLED -> "System Intelligence not installed"
+                                SiConnectionState.PERMISSION_REQUIRED -> "Permission required"
+                                SiConnectionState.APPROVAL_REQUIRED -> "Approval required"
+                                SiConnectionState.CONNECTED -> ""
+                            }
+                            val body = when (siStatus.state) {
+                                SiConnectionState.NOT_INSTALLED -> "Install System Intelligence to run on-device Gemini Nano & NPU photo Q&A."
+                                SiConnectionState.PERMISSION_REQUIRED -> "Grant ACCESS_INDEXED_FILES permission so Open Gallery can query System Intelligence."
+                                SiConnectionState.APPROVAL_REQUIRED -> "Allow Open Gallery in System Intelligence Connected Apps to ask questions about photos."
+                                SiConnectionState.CONNECTED -> ""
+                            }
+                            Text(
+                                text = title,
+                                style = OneUi.type.sectionHeader.copy(fontSize = 16.sp),
+                                color = c.onSurface
+                            )
+                            Text(
+                                text = body,
+                                style = OneUi.type.body,
+                                color = c.onSurfaceVariant
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (siStatus.state == SiConnectionState.PERMISSION_REQUIRED) {
+                                    OneUiCapsuleButton(
+                                        text = "Grant permission",
+                                        onClick = {
+                                            siPermissionLauncher.launch(SystemIntelligenceClient.PERMISSION_ACCESS_INDEXED_FILES)
+                                        }
+                                    )
+                                } else {
+                                    OneUiCapsuleButton(
+                                        text = "Open System Intelligence",
+                                        onClick = onOpenSiSettings
+                                    )
+                                }
+                                OneUiCapsuleButton(
+                                    text = "Refresh",
+                                    onClick = onRefreshStatus
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Automatic System Intelligence Summary & Cached OCR Card
+                if (siDescription != null && (siDescription.shortDescription.isNotBlank() || siDescription.bodyText.isNotBlank())) {
+                    OneUiCardGroup {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Indexed summary",
+                                style = OneUi.type.sectionLabel,
+                                color = c.onSurfaceVariant
+                            )
+                            if (siDescription.shortDescription.isNotBlank()) {
+                                Text(
+                                    text = siDescription.shortDescription,
+                                    style = OneUi.type.body,
+                                    color = c.onSurface
+                                )
+                            }
+                            if (siDescription.bodyText.isNotBlank()) {
+                                HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Indexed OCR text",
+                                        style = OneUi.type.sectionLabel,
+                                        color = c.onSurfaceVariant
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(c.surfaceContainer)
+                                            .recoilClickable(RecoilKind.Button, CircleShape) {
+                                                copyToClipboard("OCR text", siDescription.bodyText)
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.action_copy),
+                                            style = OneUi.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                                            color = c.onSurface
+                                        )
+                                    }
+                                }
+                                SelectionContainer {
+                                    Text(
+                                        text = siDescription.bodyText,
+                                        style = OneUi.type.listSecondary,
+                                        color = c.onSurface,
+                                        maxLines = 6,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Quick prompt capsule chips
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp)
+                ) {
+                    quickPrompts.forEach { prompt ->
+                        Box(
+                            modifier = Modifier
+                                .height(34.dp)
+                                .clip(CircleShape)
+                                .background(c.surface)
+                                .recoilClickable(RecoilKind.Button, CircleShape) {
+                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                    questionText = prompt
+                                    onAsk(prompt, preferPeerOffload, allowCloud)
+                                }
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = prompt,
+                                style = OneUi.type.chip,
+                                color = c.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                // Optional routing chips (Peer offload / Cloud Gemini when available)
+                if (siStatus.peerOffloadReady || (siStatus.hasCloudKeys && siStatus.allowPhotosInCloud)) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (siStatus.peerOffloadReady) {
+                            OneUiChip(
+                                text = "Peer: ${siStatus.peerName.ifBlank { "Offload" }}",
+                                selected = preferPeerOffload,
+                                onClick = { preferPeerOffload = !preferPeerOffload }
+                            )
+                        }
+                        if (siStatus.hasCloudKeys && siStatus.allowPhotosInCloud) {
+                            OneUiChip(
+                                text = "Cloud Gemini",
+                                selected = allowCloud,
+                                onClick = { allowCloud = !allowCloud }
+                            )
+                        }
+                    }
+                }
+
+                // Live SiAskUiState response card
+                when (siAskState) {
+                    is SiAskUiState.Idle -> Unit
+                    is SiAskUiState.Loading -> {
+                        OneUiCardGroup {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(18.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    strokeWidth = 2.5.dp,
+                                    color = c.accent
+                                )
+                                Column {
+                                    Text(
+                                        text = "Analyzing photo…",
+                                        style = OneUi.type.listPrimary.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                                        color = c.onSurface
+                                    )
+                                    if (siAskState.prompt.isNotBlank()) {
+                                        Text(
+                                            text = siAskState.prompt,
+                                            style = OneUi.type.listSecondary,
+                                            color = c.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    is SiAskUiState.Answer -> {
+                        val answer = siAskState.answer
+                        val modelBadge = buildString {
+                            append(answer.modelName.ifBlank { siStatus.localLlmName.ifBlank { "Gemini Nano (AICore)" } })
+                            if (answer.offloaded && answer.peerName.isNotBlank()) {
+                                append(" · ${answer.peerName}")
+                            }
+                        }
+                        OneUiCardGroup {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(c.accent.copy(alpha = 0.14f))
+                                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            painter = OneUiIcons.painter(OneUiIcons.SparkleAi),
+                                            contentDescription = null,
+                                            tint = c.accent,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = modelBadge,
+                                            style = OneUi.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                                            color = c.accent,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(c.surfaceContainer)
+                                            .recoilClickable(RecoilKind.Button, CircleShape) {
+                                                copyToClipboard("AI Answer", answer.text)
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.action_copy),
+                                            style = OneUi.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                                            color = c.onSurface
+                                        )
+                                    }
+                                }
+
+                                SelectionContainer {
+                                    Text(
+                                        text = answer.text,
+                                        style = OneUi.type.body,
+                                        color = c.onSurface
+                                    )
+                                }
+
+                                if (answer.extractedOcr.isNotBlank()) {
+                                    HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                                    Text(
+                                        text = "Extracted text",
+                                        style = OneUi.type.sectionLabel,
+                                        color = c.onSurfaceVariant
+                                    )
+                                    SelectionContainer {
+                                        Text(
+                                            text = answer.extractedOcr,
+                                            style = OneUi.type.listSecondary,
+                                            color = c.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    is SiAskUiState.Error -> {
+                        OneUiCardGroup {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = siAskState.message,
+                                    style = OneUi.type.body,
+                                    color = c.negative
+                                )
+                                OneUiCapsuleButton(
+                                    text = "Open System Intelligence Settings",
+                                    onClick = onOpenSiSettings
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Custom question input capsule
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(52.dp)
+                    .clip(CircleShape)
+                    .background(c.surface)
+                    .border(width = 1.5.dp, brush = aiGradient, shape = CircleShape)
+                    .padding(start = 18.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BasicTextField(
+                    value = questionText,
+                    onValueChange = { questionText = it },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(
+                        onSend = {
+                            if (questionText.isNotBlank()) {
+                                onAsk(questionText.trim(), preferPeerOffload, allowCloud)
+                            }
+                        }
+                    ),
+                    textStyle = OneUi.type.body.copy(color = c.onSurface),
+                    cursorBrush = SolidColor(c.accent),
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (questionText.isEmpty()) {
+                                Text(
+                                    text = "Ask about ${item.name.substringBeforeLast('.').take(24)}…",
+                                    style = OneUi.type.body,
+                                    color = c.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            inner()
+                        }
+                    }
+                )
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(if (questionText.isNotBlank()) c.accent else c.surfaceContainer)
+                        .recoilClickable(RecoilKind.Button, CircleShape, enabled = questionText.isNotBlank()) {
+                            onAsk(questionText.trim(), preferPeerOffload, allowCloud)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = OneUiIcons.painter(OneUiIcons.SparkleAi),
+                        contentDescription = "Ask",
+                        tint = if (questionText.isNotBlank()) OneUiGray.G01 else c.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
         }
     }
 }

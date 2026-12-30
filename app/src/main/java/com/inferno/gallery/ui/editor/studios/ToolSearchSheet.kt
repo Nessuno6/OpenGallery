@@ -21,19 +21,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +44,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -57,6 +56,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.inferno.gallery.R
 import com.inferno.gallery.ui.editor.model.EditorTab
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiCardGroup
+import com.inferno.gallery.ui.oneui.OneUiDarkColors
+import com.inferno.gallery.ui.oneui.OneUiDimens
+import com.inferno.gallery.ui.oneui.OneUiGray
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.OneUiShapes
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.recoilClickable
 
 /**
  * Representation of an individual tool in the editor tool catalog.
@@ -528,90 +536,112 @@ fun ToolSearchSheet(
         focusRequester.requestFocus()
     }
 
-    Surface(
-        modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.surface
+    val accent = OneUiDarkColors.accent
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(OneUiGray.G100),
+        contentAlignment = Alignment.TopCenter
     ) {
         Column(
             modifier = Modifier
+                .widthIn(max = 640.dp)
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            // ── Top Header Search Bar ──
+            // ── One UI 9 64dp Top Search Bar ──
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .height(OneUiDimens.ToolbarHeight)
+                    .padding(horizontal = OneUiDimens.PageMargin),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(44.dp)
+                Box(
+                    modifier = Modifier
+                        .size(OneUiDimens.ActionSlot)
+                        .recoilClickable(RecoilKind.Button, CircleShape, onClick = onDismiss),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        painter = painterResource(id = R.drawable.ic_ms_thin_arrow_back),
+                        painter = OneUiIcons.painter(OneUiIcons.Back),
                         contentDescription = stringResource(R.string.tool_search_close_cd),
-                        tint = MaterialTheme.colorScheme.onSurface
+                        tint = OneUiGray.G01,
+                        modifier = Modifier.size(OneUiDimens.IconSize)
                     )
                 }
 
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
-                TextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = {
-                        Text(
-                            text = stringResource(R.string.tool_search_hint),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_ms_thin_search),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    },
-                    trailingIcon = {
-                        AnimatedVisibility(
-                            visible = searchQuery.isNotEmpty(),
-                            enter = fadeIn(),
-                            exit = fadeOut()
-                        ) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_ms_thin_close),
-                                    contentDescription = stringResource(R.string.cd_clear_search),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(
-                        onSearch = { keyboardController?.hide() }
-                    ),
-                    shape = CircleShape,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        disabledIndicatorColor = Color.Transparent
-                    ),
+                Row(
                     modifier = Modifier
                         .weight(1f)
-                        .focusRequester(focusRequester)
-                )
+                        .height(46.dp)
+                        .clip(CircleShape)
+                        .background(OneUiGray.G95)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        painter = OneUiIcons.painter(OneUiIcons.Search),
+                        contentDescription = null,
+                        tint = OneUiGray.G40,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.tool_search_hint),
+                                style = OneUi.type.body,
+                                color = OneUiGray.G40,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = OneUi.type.body.copy(color = OneUiGray.G01),
+                            cursorBrush = SolidColor(accent),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = { keyboardController?.hide() }
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester)
+                        )
+                    }
+                    AnimatedVisibility(
+                        visible = searchQuery.isNotEmpty(),
+                        enter = fadeIn(),
+                        exit = fadeOut()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .recoilClickable(RecoilKind.Button, CircleShape) { searchQuery = "" },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = OneUiIcons.painter(OneUiIcons.Close),
+                                contentDescription = stringResource(R.string.cd_clear_search),
+                                tint = OneUiGray.G40,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             // ── Tool List or Empty State ──
             if (filteredTools.isEmpty()) {
@@ -625,35 +655,35 @@ fun ToolSearchSheet(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            modifier = Modifier.size(72.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(72.dp)
+                                .clip(CircleShape)
+                                .background(OneUiGray.G95),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_ms_thin_search),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(36.dp)
-                                )
-                            }
+                            Icon(
+                                painter = OneUiIcons.painter(OneUiIcons.Search),
+                                contentDescription = null,
+                                tint = OneUiGray.G40,
+                                modifier = Modifier.size(34.dp)
+                            )
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))
 
                         Text(
                             text = stringResource(R.string.tool_search_empty_title),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
+                            style = OneUi.type.sectionHeader,
+                            color = OneUiGray.G01
                         )
 
                         Spacer(modifier = Modifier.height(6.dp))
 
                         Text(
                             text = stringResource(R.string.tool_search_empty_sub),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = OneUi.type.body,
+                            color = OneUiGray.G40,
                             textAlign = TextAlign.Center
                         )
                     }
@@ -661,20 +691,21 @@ fun ToolSearchSheet(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    contentPadding = PaddingValues(horizontal = OneUiDimens.PageMargin, vertical = 8.dp)
                 ) {
-                    items(
-                        items = filteredTools,
-                        key = { it.id }
-                    ) { tool ->
-                        ToolListItem(
-                            tool = tool,
-                            onClick = {
-                                onSelectTool(tool.tab, tool.id)
-                                onDismiss()
+                    item(key = "tools-card") {
+                        OneUiCardGroup {
+                            filteredTools.forEachIndexed { index, tool ->
+                                ToolListItem(
+                                    tool = tool,
+                                    showDivider = index < filteredTools.lastIndex,
+                                    onClick = {
+                                        onSelectTool(tool.tab, tool.id)
+                                        onDismiss()
+                                    }
+                                )
                             }
-                        )
+                        }
                     }
                 }
             }
@@ -700,56 +731,53 @@ fun ToolSearchSheet(
 @Composable
 private fun ToolListItem(
     tool: EditorToolItem,
+    showDivider: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val toolName = localizedToolName(tool)
     val toolDescription = localizedToolDescription(tool)
     val tabLabel = localizedTabLabel(tool.tab)
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = Color.Transparent,
-        modifier = modifier.fillMaxWidth()
-    ) {
+    val accent = OneUiDarkColors.accent
+
+    Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .recoilClickable(RecoilKind.List, RectangleShape, onClick = onClick)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Squircle icon container
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                modifier = Modifier.size(44.dp)
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(OneUiShapes.Thumb)
+                    .background(OneUiGray.G90),
+                contentAlignment = Alignment.Center
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        painter = painterResource(id = tool.iconRes),
-                        contentDescription = toolName,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
+                Icon(
+                    painter = painterResource(id = tool.iconRes),
+                    contentDescription = toolName,
+                    tint = accent,
+                    modifier = Modifier.size(22.dp)
+                )
             }
 
             Spacer(modifier = Modifier.width(14.dp))
 
-            // Tool label and description
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = toolName,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = OneUi.type.listPrimary,
+                    color = OneUiGray.G01,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = toolDescription,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = OneUi.type.listSecondary,
+                    color = OneUiGray.G40,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -757,19 +785,25 @@ private fun ToolListItem(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            // Category Tab Badge
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
-                modifier = Modifier.clip(CircleShape)
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(OneUiGray.G90)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Text(
                     text = tabLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    style = OneUi.type.caption.copy(fontWeight = FontWeight.Medium),
+                    color = accent
                 )
             }
+        }
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 74.dp, end = 20.dp),
+                thickness = 0.5.dp,
+                color = OneUiDarkColors.divider
+            )
         }
     }
 }

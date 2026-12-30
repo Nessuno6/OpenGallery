@@ -1,22 +1,21 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class)
 
 package com.inferno.gallery.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -24,15 +23,15 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -45,26 +44,35 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.inferno.gallery.R
 import com.inferno.gallery.data.AlbumLayoutMode
 import com.inferno.gallery.ui.SortOrder
 import com.inferno.gallery.ui.TimelineGroupBy
 import com.inferno.gallery.ui.ViewMode
-import com.inferno.gallery.ui.theme.ShapeEdgeTop
-import com.inferno.gallery.ui.theme.ShapeFull
-import com.inferno.gallery.ui.theme.ShapeMedium
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiCardGroup
+import com.inferno.gallery.ui.oneui.OneUiDimens
+import com.inferno.gallery.ui.oneui.OneUiDuration
+import com.inferno.gallery.ui.oneui.OneUiEasing
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.OneUiSectionLabel
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.recoilClickable
 
 /**
- * Compact bottom sheet for controlling View Mode and Sort Order with pure solid tonal layering.
- * Features an integrated View Mode segmented bar and balanced 4-row inline sort controls.
+ * One UI 9 bottom sheet for View Mode, Grouping, and Sort Order.
+ *
+ * - 28dp top corners, 32×4dp capsule drag handle, flat surface (tonalElevation = 0.dp).
+ * - Grouped 26dp One UI cards, capsule controls, radio rows, and recoil feedback.
+ * - Caps height to <= 60% of window height when window height < 480dp (landscape/split-screen).
  */
 @Composable
 fun DisplayAndSortBottomSheet(
@@ -81,122 +89,143 @@ fun DisplayAndSortBottomSheet(
     onAlbumSortOrderChange: (SortOrder) -> Unit = {},
     onDismissRequest: () -> Unit
 ) {
+    val c = OneUi.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val shortWindow = screenHeightDp < 480
+    val maxSheetHeight = if (shortWindow) (screenHeightDp * 0.60f).dp else (screenHeightDp * 0.85f).dp
+
+    val currentSort = if (isAlbumsScreen) albumSortOrder else sortOrder
+    var activeSort by remember(currentSort) { mutableStateOf(currentSort) }
+    val onSelectSort: (SortOrder) -> Unit = { order ->
+        activeSort = order
+        if (isAlbumsScreen) onAlbumSortOrderChange(order) else onSortOrderChange(order)
+    }
+
+    var activeViewMode by remember(viewMode) { mutableStateOf(viewMode) }
+    val onSelectViewMode: (ViewMode) -> Unit = { mode ->
+        activeViewMode = mode
+        onViewModeChange(mode)
+    }
+
+    var activeGroupBy by remember(groupBy) { mutableStateOf(groupBy) }
+    val onSelectGroupBy: (TimelineGroupBy) -> Unit = { selected ->
+        activeGroupBy = selected
+        onGroupByChange(selected)
+    }
+
+    var activeAlbumLayout by remember(albumLayoutMode) { mutableStateOf(albumLayoutMode) }
+    val onSelectAlbumLayout: (AlbumLayoutMode) -> Unit = { layout ->
+        activeAlbumLayout = layout
+        onAlbumLayoutModeChange(layout)
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        shape = ShapeEdgeTop,
+        containerColor = c.background,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         tonalElevation = 0.dp,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+        scrimColor = Color.Black.copy(alpha = 0.42f),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp, bottom = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 32.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(c.onSurfaceVariant.copy(alpha = 0.35f))
+                )
+            }
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .wrapContentHeight()
+                .widthIn(max = 600.dp)
+                .heightIn(max = maxSheetHeight)
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = OneUiDimens.PageMargin)
                 .padding(bottom = 16.dp)
         ) {
-            // Header with Title and Close button
+            // Sheet Title Row
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = stringResource(R.string.menu_view_mode) + " & " + stringResource(R.string.menu_sort_order),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = OneUi.type.subpageTitle,
+                    color = c.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-                PhotonCloseButton(
-                    onClick = onDismissRequest,
-                    contentDescription = stringResource(R.string.action_close)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(c.surfaceContainer)
+                        .recoilClickable(RecoilKind.Button, CircleShape, onClick = onDismissRequest),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = OneUiIcons.painter(OneUiIcons.Close),
+                        contentDescription = stringResource(R.string.action_close),
+                        tint = c.onSurface,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
 
-            // View Mode Section
-            Text(
-                text = stringResource(R.string.menu_view_mode).uppercase(),
-                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.sp),
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
-
-            val currentSort = if (isAlbumsScreen) albumSortOrder else sortOrder
-            var activeSort by remember(currentSort) { mutableStateOf(currentSort) }
-            val onSelectSort: (SortOrder) -> Unit = { order ->
-                activeSort = order
-                if (isAlbumsScreen) onAlbumSortOrderChange(order) else onSortOrderChange(order)
-            }
-
-            var activeViewMode by remember(viewMode) { mutableStateOf(viewMode) }
-            val onSelectViewMode: (ViewMode) -> Unit = { mode ->
-                activeViewMode = mode
-                onViewModeChange(mode)
-            }
-
-            var activeGroupBy by remember(groupBy) { mutableStateOf(groupBy) }
-            val onSelectGroupBy: (TimelineGroupBy) -> Unit = { selected ->
-                activeGroupBy = selected
-                onGroupByChange(selected)
-            }
-
-            var activeAlbumLayout by remember(albumLayoutMode) { mutableStateOf(albumLayoutMode) }
-            val onSelectAlbumLayout: (AlbumLayoutMode) -> Unit = { layout ->
-                activeAlbumLayout = layout
-                onAlbumLayoutModeChange(layout)
-            }
-
-            // Balanced Full-Width View Mode Segmented Control
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(ShapeMedium)
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                    .padding(4.dp)
-            ) {
+            // ── View Mode Card ──
+            OneUiSectionLabel(text = stringResource(R.string.menu_view_mode))
+            OneUiCardGroup {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        .padding(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (isAlbumsScreen) {
-                        ViewModePill(
+                        OneUiSegmentOption(
                             title = stringResource(R.string.layout_grid_view),
                             subtitle = null,
-                            icon = ImageVector.vectorResource(R.drawable.ic_ms_grid_view),
+                            icon = ImageVector.vectorResource(R.drawable.ic_ms_grid_view), // ONEUI-FALLBACK: grid_view
                             isSelected = activeAlbumLayout == AlbumLayoutMode.GRID,
                             onClick = { onSelectAlbumLayout(AlbumLayoutMode.GRID) },
                             modifier = Modifier.weight(1f)
                         )
-                        ViewModePill(
+                        OneUiSegmentOption(
                             title = stringResource(R.string.layout_list_view),
                             subtitle = null,
-                            icon = ImageVector.vectorResource(R.drawable.ic_ms_list),
+                            icon = ImageVector.vectorResource(R.drawable.ic_ms_list), // ONEUI-FALLBACK: format_list_bulleted
                             isSelected = activeAlbumLayout == AlbumLayoutMode.LIST,
                             onClick = { onSelectAlbumLayout(AlbumLayoutMode.LIST) },
                             modifier = Modifier.weight(1f)
                         )
                     } else {
-                        ViewModePill(
+                        OneUiSegmentOption(
                             title = stringResource(R.string.view_mode_grouped),
                             subtitle = stringResource(R.string.view_mode_with_dates),
-                            icon = ImageVector.vectorResource(R.drawable.ic_ms_dashboard),
+                            icon = ImageVector.vectorResource(R.drawable.ic_ms_dashboard), // ONEUI-FALLBACK: dashboard
                             isSelected = activeViewMode == ViewMode.Grouped,
                             onClick = { onSelectViewMode(ViewMode.Grouped) },
                             modifier = Modifier.weight(1f)
                         )
-                        ViewModePill(
+                        OneUiSegmentOption(
                             title = stringResource(R.string.view_mode_immersive),
                             subtitle = stringResource(R.string.view_mode_clean_grid),
-                            icon = ImageVector.vectorResource(R.drawable.ic_ms_grid_view),
+                            icon = ImageVector.vectorResource(R.drawable.ic_ms_grid_view), // ONEUI-FALLBACK: grid_view
                             isSelected = activeViewMode == ViewMode.Immersive,
                             onClick = { onSelectViewMode(ViewMode.Immersive) },
                             modifier = Modifier.weight(1f)
@@ -212,27 +241,27 @@ fun DisplayAndSortBottomSheet(
 
             AnimatedVisibility(
                 visible = !isAlbumsScreen && activeViewMode == ViewMode.Grouped,
-                enter = expandVertically(animationSpec = spring()) + fadeIn(),
-                exit = shrinkVertically(animationSpec = spring()) + fadeOut()
+                enter = expandVertically(tween(OneUiDuration.Dialog, easing = OneUiEasing.Default)) +
+                    fadeIn(tween(OneUiDuration.Short)),
+                exit = shrinkVertically(tween(OneUiDuration.Default, easing = OneUiEasing.Exit)) +
+                    fadeOut(tween(OneUiDuration.Short))
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 12.dp)
                         .alpha(if (isDateSortActive) 1f else 0.45f)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 8.dp),
+                            .padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = stringResource(R.string.group_by_header).uppercase(),
-                            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.sp),
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold
+                            text = stringResource(R.string.group_by_header),
+                            style = OneUi.type.sectionLabel,
+                            color = c.onSurfaceVariant
                         )
                         Text(
                             text = stringResource(
@@ -243,43 +272,42 @@ fun DisplayAndSortBottomSheet(
                                     else -> R.string.group_by_yearly
                                 }
                             ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = OneUi.type.caption,
+                            color = c.onSurfaceVariant
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        SortPill(
-                            label = stringResource(R.string.group_by_day),
-                            isSelected = activeGroupBy == TimelineGroupBy.Day,
-                            onClick = { if (isDateSortActive) onSelectGroupBy(TimelineGroupBy.Day) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        SortPill(
-                            label = stringResource(R.string.group_by_month),
-                            isSelected = activeGroupBy == TimelineGroupBy.Month,
-                            onClick = { if (isDateSortActive) onSelectGroupBy(TimelineGroupBy.Month) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        SortPill(
-                            label = stringResource(R.string.group_by_year),
-                            isSelected = activeGroupBy == TimelineGroupBy.Year,
-                            onClick = { if (isDateSortActive) onSelectGroupBy(TimelineGroupBy.Year) },
-                            modifier = Modifier.weight(1f)
-                        )
+
+                    OneUiCardGroup {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OneUiCapsuleOption(
+                                label = stringResource(R.string.group_by_day),
+                                isSelected = activeGroupBy == TimelineGroupBy.Day,
+                                onClick = { if (isDateSortActive) onSelectGroupBy(TimelineGroupBy.Day) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            OneUiCapsuleOption(
+                                label = stringResource(R.string.group_by_month),
+                                isSelected = activeGroupBy == TimelineGroupBy.Month,
+                                onClick = { if (isDateSortActive) onSelectGroupBy(TimelineGroupBy.Month) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            OneUiCapsuleOption(
+                                label = stringResource(R.string.group_by_year),
+                                isSelected = activeGroupBy == TimelineGroupBy.Year,
+                                onClick = { if (isDateSortActive) onSelectGroupBy(TimelineGroupBy.Year) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
-
-            // Sort Order Section (Compact category pills + direction toggle)
+            // ── Sort Order Card ──
             val directionToggle: Pair<Int, SortOrder> = when (activeSort) {
                 SortOrder.NewToOld -> R.string.sort_dir_newest to SortOrder.OldToNew
                 SortOrder.OldToNew -> R.string.sort_dir_oldest to SortOrder.NewToOld
@@ -296,37 +324,37 @@ fun DisplayAndSortBottomSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 10.dp),
+                    .padding(start = 14.dp, end = 10.dp, top = 16.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = stringResource(R.string.sort_by_header).uppercase(),
-                    style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.sp),
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
+                    text = stringResource(R.string.sort_by_header),
+                    style = OneUi.type.sectionLabel,
+                    color = c.onSurfaceVariant
                 )
-                Surface(
-                    onClick = { onSelectSort(directionToggle.second) },
-                    shape = ShapeFull,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(c.accent.copy(alpha = 0.14f))
+                        .recoilClickable(RecoilKind.Button, CircleShape) {
+                            onSelectSort(directionToggle.second)
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_sort),
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = stringResource(directionToggle.first),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
-                        )
-                    }
+                    Icon(
+                        painter = OneUiIcons.painter(OneUiIcons.Sort),
+                        contentDescription = null,
+                        tint = c.accent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = stringResource(directionToggle.first),
+                        style = OneUi.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = c.accent
+                    )
                 }
             }
 
@@ -338,53 +366,34 @@ fun DisplayAndSortBottomSheet(
             val isNameCategory = activeSort == SortOrder.NameAsc || activeSort == SortOrder.NameDesc
             val isCountCategory = activeSort == SortOrder.CountDesc || activeSort == SortOrder.CountAsc
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (isAlbumsScreen) {
-                    SortPill(
-                        label = stringResource(R.string.sort_cat_name),
-                        isSelected = isNameCategory,
-                        onClick = { if (!isNameCategory) onSelectSort(SortOrder.NameAsc) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    SortPill(
-                        label = stringResource(R.string.sort_cat_date),
-                        isSelected = isDateCategory,
-                        onClick = { if (!isDateCategory) onSelectSort(SortOrder.NewToOld) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    SortPill(
-                        label = stringResource(R.string.sort_cat_count),
-                        isSelected = isCountCategory,
-                        onClick = { if (!isCountCategory) onSelectSort(SortOrder.CountDesc) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    SortPill(
-                        label = stringResource(R.string.sort_cat_size),
-                        isSelected = isSizeCategory,
-                        onClick = { if (!isSizeCategory) onSelectSort(SortOrder.BigToSmall) },
-                        modifier = Modifier.weight(1f)
-                    )
-                } else {
-                    SortPill(
-                        label = stringResource(R.string.sort_cat_date),
-                        isSelected = isDateCategory,
-                        onClick = { if (!isDateCategory) onSelectSort(SortOrder.NewToOld) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    SortPill(
-                        label = stringResource(R.string.sort_cat_size),
-                        isSelected = isSizeCategory,
-                        onClick = { if (!isSizeCategory) onSelectSort(SortOrder.BigToSmall) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    SortPill(
-                        label = stringResource(R.string.sort_cat_name),
-                        isSelected = isNameCategory,
-                        onClick = { if (!isNameCategory) onSelectSort(SortOrder.NameAsc) },
-                        modifier = Modifier.weight(1f)
+            val sortEntries = if (isAlbumsScreen) {
+                listOf(
+                    Triple(stringResource(R.string.sort_cat_name), isNameCategory, SortOrder.NameAsc),
+                    Triple(stringResource(R.string.sort_cat_date), isDateCategory, SortOrder.NewToOld),
+                    Triple(stringResource(R.string.sort_cat_count), isCountCategory, SortOrder.CountDesc),
+                    Triple(stringResource(R.string.sort_cat_size), isSizeCategory, SortOrder.BigToSmall)
+                )
+            } else {
+                listOf(
+                    Triple(stringResource(R.string.sort_cat_date), isDateCategory, SortOrder.NewToOld),
+                    Triple(stringResource(R.string.sort_cat_size), isSizeCategory, SortOrder.BigToSmall),
+                    Triple(stringResource(R.string.sort_cat_name), isNameCategory, SortOrder.NameAsc)
+                )
+            }
+
+            OneUiCardGroup {
+                sortEntries.forEachIndexed { idx, (label, selected, targetOrder) ->
+                    OneUiSheetRadioRow(
+                        label = label,
+                        selected = selected,
+                        showDivider = idx < sortEntries.lastIndex,
+                        onClick = {
+                            if (!selected) {
+                                onSelectSort(targetOrder)
+                            } else {
+                                onSelectSort(directionToggle.second)
+                            }
+                        }
                     )
                 }
             }
@@ -393,7 +402,7 @@ fun DisplayAndSortBottomSheet(
 }
 
 @Composable
-private fun ViewModePill(
+private fun OneUiSegmentOption(
     title: String,
     subtitle: String?,
     icon: ImageVector,
@@ -401,124 +410,160 @@ private fun ViewModePill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val backgroundColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-        animationSpec = spring(),
-        label = "viewModePillBg"
+    val c = OneUi.colors
+    val bg by animateColorAsState(
+        targetValue = if (isSelected) c.accent.copy(alpha = 0.14f) else Color.Transparent,
+        animationSpec = tween(OneUiDuration.Default, easing = OneUiEasing.Default),
+        label = "oneUiSegmentBg"
     )
-    val contentColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = spring(),
-        label = "viewModePillContent"
-    )
-    val subtitleColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-        animationSpec = spring(),
-        label = "viewModePillSub"
+    val contentTint by animateColorAsState(
+        targetValue = if (isSelected) c.accent else c.onSurfaceVariant,
+        animationSpec = tween(OneUiDuration.Default, easing = OneUiEasing.Default),
+        label = "oneUiSegmentContent"
     )
 
-    Surface(
-        onClick = onClick,
-        shape = ShapeMedium,
-        color = backgroundColor,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        modifier = modifier.fillMaxHeight()
+    Column(
+        modifier = modifier
+            .heightIn(min = if (subtitle != null) 56.dp else 44.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(bg)
+            .recoilClickable(RecoilKind.Button, RoundedCornerShape(20.dp), onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight()
-                .heightIn(min = if (subtitle != null) 58.dp else 44.dp)
-                .padding(vertical = 10.dp, horizontal = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = contentColor,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = contentColor,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
-                )
-            }
-            if (subtitle != null) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = subtitleColor,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
-                )
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentTint,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = title,
+                style = OneUi.type.chip.copy(
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = if (isSelected) c.onSurface else c.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (subtitle != null) {
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = OneUi.type.caption,
+                color = if (isSelected) c.accent else c.onSurfaceTertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
 
 @Composable
-private fun SortPill(
+private fun OneUiCapsuleOption(
     label: String,
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val backgroundColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-        animationSpec = spring(),
-        label = "sortPillBg"
-    )
-    val textColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = spring(),
-        label = "sortPillText"
+    val c = OneUi.colors
+    val bg by animateColorAsState(
+        targetValue = if (isSelected) c.selectedCapsule else Color.Transparent,
+        animationSpec = tween(OneUiDuration.Default, easing = OneUiEasing.Default),
+        label = "oneUiCapsuleOptBg"
     )
 
-    Surface(
-        onClick = onClick,
-        shape = ShapeMedium,
-        color = backgroundColor,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
+    Box(
         modifier = modifier
+            .height(38.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .recoilClickable(RecoilKind.Button, CircleShape, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center
     ) {
+        Text(
+            text = label,
+            style = OneUi.type.chip.copy(
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+            ),
+            color = if (isSelected) c.onSurface else c.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+internal fun OneUiSheetRadioRow(
+    label: String,
+    selected: Boolean,
+    showDivider: Boolean,
+    onClick: () -> Unit,
+    leadingIcon: ImageVector? = null
+) {
+    val c = OneUi.colors
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .recoilClickable(RecoilKind.List, RectangleShape, onClick = onClick)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = if (selected) c.accent else c.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(16.dp))
+            }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                style = OneUi.type.listPrimary.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                 ),
-                color = textColor
+                color = if (selected) c.accent else c.onSurface,
+                modifier = Modifier.weight(1f)
             )
-            if (isSelected) {
-                Spacer(modifier = Modifier.width(4.dp))
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_check),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(14.dp)
-                )
+            Spacer(modifier = Modifier.width(12.dp))
+            // One UI Radio indicator: accent ring + center dot (references/07 §10)
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .border(
+                        width = 2.dp,
+                        color = if (selected) c.accent else c.onSurfaceVariant.copy(alpha = 0.55f),
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .size(11.dp)
+                            .clip(CircleShape)
+                            .background(c.accent)
+                    )
+                }
             }
+        }
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = if (leadingIcon != null) 58.dp else 20.dp, end = 20.dp),
+                thickness = 0.5.dp,
+                color = c.divider
+            )
         }
     }
 }

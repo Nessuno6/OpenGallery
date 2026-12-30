@@ -119,6 +119,15 @@ import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.inferno.gallery.R
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiCardGroup
+import com.inferno.gallery.ui.oneui.OneUiDimens
+import com.inferno.gallery.ui.oneui.OneUiGray
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.OneUiListRow
+import com.inferno.gallery.ui.oneui.OneUiShapes
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.recoilClickable
 import com.inferno.gallery.data.MediaUriUtils
 import com.inferno.gallery.ui.theme.MotionTokens
 import com.inferno.gallery.ui.theme.PhotonStudioTheme
@@ -584,19 +593,19 @@ fun VideoTrimmerScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilledTonalIconButton(
-                    onClick = {
-                        if (!isTrimming) onBack()
-                    },
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    )
+                Box(
+                    modifier = Modifier
+                        .size(OneUiDimens.ActionSlot)
+                        .recoilClickable(RecoilKind.Button, CircleShape) {
+                            if (!isTrimming) onBack()
+                        },
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
-                        contentDescription = stringResource(R.string.cd_back)
+                        painter = OneUiIcons.painter(OneUiIcons.Back),
+                        contentDescription = stringResource(R.string.cd_back),
+                        tint = OneUi.colors.onSurface,
+                        modifier = Modifier.size(OneUiDimens.IconSize)
                     )
                 }
 
@@ -1072,28 +1081,29 @@ fun VideoTrimmerScreen(
                                         }
                                     )
 
-                                    // Mute / Sound toggle
-                                    FilledTonalIconButton(
-                                        onClick = {
-                                            muteAudio = !muteAudio
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        },
-                                        shape = CircleShape,
-                                        modifier = Modifier.size(40.dp),
-                                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                            containerColor = if (muteAudio) MaterialTheme.colorScheme.errorContainer
-                                            else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                            contentColor = if (muteAudio) MaterialTheme.colorScheme.onErrorContainer
-                                            else MaterialTheme.colorScheme.onSurface
-                                        )
+                                    // Mute / Sound toggle (One UI circular recoil toggle)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (muteAudio) OneUi.colors.negative.copy(alpha = 0.18f)
+                                                else OneUi.colors.surfaceContainer
+                                            )
+                                            .recoilClickable(RecoilKind.Button, CircleShape) {
+                                                muteAudio = !muteAudio
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            },
+                                        contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = ImageVector.vectorResource(
+                                            imageVector = ImageVector.vectorResource( // ONEUI-FALLBACK: volume_toggle
                                                 if (muteAudio) R.drawable.ic_ms_volume_off else R.drawable.ic_ms_volume_up
                                             ),
                                             contentDescription = stringResource(
                                                 if (muteAudio) R.string.video_audio_muted_cd else R.string.video_audio_on_cd
                                             ),
+                                            tint = if (muteAudio) OneUi.colors.negative else OneUi.colors.onSurface,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -1357,10 +1367,10 @@ fun VideoTrimmerScreen(
                         }
                     }
 
-                    // 7-Tab Studio Switcher (Trim | Crop | Adjust | Speed | Transform | Audio | Export)
+                    // 7-Tab Studio Switcher (One UI 26dp capsule container)
                     Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = OneUiShapes.Card,
+                        color = OneUi.colors.surface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -1517,25 +1527,44 @@ fun VideoTrimmerScreen(
         }
     }
 
-    // ── Save Options Bottom Sheet (Save as Copy vs Replace Original) ─────────
+    // ── Save Options Bottom Sheet (One UI 9 28dp sheet + OneUiCardGroup) ─────
     if (showSaveSheet) {
+        val trimSheetColors = OneUi.colors
         ModalBottomSheet(
             onDismissRequest = { showSaveSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            containerColor = trimSheetColors.background,
+            tonalElevation = 0.dp,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            dragHandle = {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 32.dp, height = 4.dp)
+                            .clip(CircleShape)
+                            .background(trimSheetColors.onSurfaceVariant.copy(alpha = 0.35f))
+                    )
+                }
+            }
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = OneUiDimens.PageMargin, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
                         text = stringResource(R.string.video_trim_title),
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
+                        style = OneUi.type.subpageTitle,
+                        color = trimSheetColors.onSurface
                     )
                     val exportMeta = buildList {
                         add(VideoTrimMath.formatTrimTime(outputDurationMs))
@@ -1549,77 +1578,28 @@ fun VideoTrimmerScreen(
                     }.joinToString(" · ")
                     Text(
                         text = exportMeta,
-                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = OneUi.type.listSecondary.copy(fontFeatureSettings = "tnum"),
+                        color = trimSheetColors.onSurfaceVariant
                     )
                 }
 
-                Surface(
-                    shape = ShapeLarge,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(ShapeLarge)
-                        .clickable { launchTrim(overwrite = false) }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_content_copy),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.video_trim_save_copy),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Text(
-                                text = stringResource(R.string.video_trim_save_copy_sub),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                            )
-                        }
-                    }
-                }
-
-                Surface(
-                    shape = ShapeLarge,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(ShapeLarge)
-                        .clickable { requestReplaceOriginal() }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_save),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.video_trim_replace_original),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = stringResource(R.string.video_trim_replace_original_sub),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                OneUiCardGroup {
+                    OneUiListRow(
+                        title = stringResource(R.string.video_trim_save_copy),
+                        summary = stringResource(R.string.video_trim_save_copy_sub),
+                        leadingIcon = androidx.compose.ui.res.painterResource(R.drawable.ic_ms_content_copy), // ONEUI-FALLBACK: content_copy
+                        leadingCircleColor = trimSheetColors.accent,
+                        showDivider = true,
+                        onClick = { launchTrim(overwrite = false) }
+                    )
+                    OneUiListRow(
+                        title = stringResource(R.string.video_trim_replace_original),
+                        summary = stringResource(R.string.video_trim_replace_original_sub),
+                        leadingIcon = androidx.compose.ui.res.painterResource(R.drawable.ic_ms_save), // ONEUI-FALLBACK: save
+                        leadingCircleColor = trimSheetColors.warning,
+                        showDivider = false,
+                        onClick = { requestReplaceOriginal() }
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
@@ -1799,7 +1779,7 @@ private fun EditorTabPill(
         else MaterialTheme.colorScheme.onSurfaceVariant,
         label = "tab_fg"
     )
-    val pillShape = RoundedCornerShape(18.dp)
+    val pillShape = OneUiShapes.TileSmall
     Surface(
         shape = pillShape,
         color = bg,
@@ -2029,7 +2009,7 @@ private fun TrimRangeFilmstripBar(
                         .border(
                             width = 3.dp,
                             color = MaterialTheme.colorScheme.primary,
-                            shape = RoundedCornerShape(4.dp)
+                            shape = RoundedCornerShape(4.dp) // ONEUI-OK: trim timeline bracket
                         )
                 )
 
@@ -2041,7 +2021,7 @@ private fun TrimRangeFilmstripBar(
                         .fillMaxHeight()
                         .padding(vertical = 2.dp)
                         .clip(CircleShape)
-                        .background(Color.White)
+                        .background(OneUiGray.G01)
                 )
 
                 // Start drag handle (left pill)
@@ -2255,7 +2235,7 @@ private fun VideoCropOverlay(
             drawRect(scrimColor, Offset(r, t), Size(size.width - r, ch))
 
             // Crop frame border
-            val borderColor = if (interactive) Color.White else primaryColor.copy(alpha = 0.85f)
+            val borderColor = if (interactive) OneUiGray.G01 else primaryColor.copy(alpha = 0.85f)
             drawRect(
                 color = borderColor,
                 topLeft = Offset(l, t),
@@ -2265,7 +2245,7 @@ private fun VideoCropOverlay(
 
             if (interactive) {
                 // Rule-of-thirds gridlines
-                val gridColor = Color.White.copy(alpha = 0.35f)
+                val gridColor = OneUiGray.G01.copy(alpha = 0.35f)
                 val stroke = 1.dp.toPx()
                 for (i in 1..2) {
                     val x = l + cw * (i / 3f)

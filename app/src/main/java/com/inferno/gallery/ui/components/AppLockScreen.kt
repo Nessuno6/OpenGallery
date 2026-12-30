@@ -1,19 +1,13 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
+// Samsung One UI 9 App Lock PIN & Biometric keypad screen (references/01 Utility/Keypad, 07 §3, 08 §4).
 package com.inferno.gallery.ui.components
 
 import android.app.Activity
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,17 +21,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,18 +39,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.fragment.app.FragmentActivity
@@ -70,10 +60,15 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.inferno.gallery.R
 import com.inferno.gallery.data.AppLockAuthManager
-import com.inferno.gallery.ui.theme.ExpressiveShapes
-import com.inferno.gallery.ui.theme.MotionTokens
-import com.inferno.gallery.ui.theme.ShapeFull
-import com.inferno.gallery.ui.theme.ShapeLargeIncreased
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiDimens
+import com.inferno.gallery.ui.oneui.OneUiDuration
+import com.inferno.gallery.ui.oneui.OneUiEasing
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.OneUiShapes
+import com.inferno.gallery.ui.oneui.OneUiTextButton
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.recoilClickable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -82,31 +77,38 @@ enum class AppLockDialogMode {
     CHANGE_PIN,
     VERIFY_TO_DISABLE,
     VERIFY_TO_ENABLE_BIOMETRIC,
-    VERIFY_TO_DISABLE_BIOMETRIC
+    VERIFY_TO_DISABLE_BIOMETRIC,
 }
 
 private enum class AppLockPinStage {
     VERIFY_CURRENT_PIN,
     ENTER_NEW_PIN,
-    CONFIRM_NEW_PIN
+    CONFIRM_NEW_PIN,
+}
+
+private suspend fun runPinErrorShake(shakeOffset: Animatable<Float, *>) {
+    shakeOffset.animateTo(18f, tween(OneUiDuration.RecoilPress, easing = OneUiEasing.Default))
+    shakeOffset.animateTo(-18f, tween(OneUiDuration.RecoilPress, easing = OneUiEasing.Default))
+    shakeOffset.animateTo(10f, tween(OneUiDuration.RecoilPress, easing = OneUiEasing.Default))
+    shakeOffset.animateTo(0f, tween(OneUiDuration.Short, easing = OneUiEasing.Default))
 }
 
 /**
- * Full-screen Material 3 Expressive lock screen blocking access to Photon Gallery
- * until unlocked via custom 4-digit PIN or strong biometric authentication.
+ * Full-screen One UI 9 lock screen blocking access until unlocked via 4-digit PIN or biometrics.
  */
 @Composable
 fun AppLockOverlay(
     authManager: AppLockAuthManager,
     biometricEnabled: Boolean,
     onUnlocked: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val activity = context as? FragmentActivity
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val c = OneUi.colors
 
     var enteredPin by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -117,10 +119,7 @@ fun AppLockOverlay(
         biometricEnabled && authManager.canAuthenticateWithBiometrics(context)
     }
 
-    // Pressing Back exits the app instead of dismissing the lock screen
-    BackHandler {
-        (context as? Activity)?.finish()
-    }
+    BackHandler { (context as? Activity)?.finish() }
 
     val isLockedOut = lockoutSeconds > 0
     LaunchedEffect(isLockedOut) {
@@ -146,15 +145,12 @@ fun AppLockOverlay(
                     onUnlocked()
                 },
                 onNegativeButton = {},
-                onFailure = {}
+                onFailure = {},
             )
         }
     }
 
-    // Trigger biometrics only once when RESUMED, and re-arm on ON_STOP
-    LaunchedEffect(canUseBiometrics) {
-        triggerBiometricIfReady()
-    }
+    LaunchedEffect(canUseBiometrics) { triggerBiometricIfReady() }
 
     DisposableEffect(lifecycleOwner, canUseBiometrics) {
         val observer = LifecycleEventObserver { _, event ->
@@ -165,9 +161,7 @@ fun AppLockOverlay(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val cancelText = stringResource(R.string.action_cancel)
@@ -179,104 +173,93 @@ fun AppLockOverlay(
         else -> stringResource(R.string.applock_prompt_pin_only)
     }
 
-    Surface(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(Unit) {},
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+            .background(c.background)
+            .pointerInput(Unit) {}
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
-            contentAlignment = Alignment.Center
-        ) {
-            SecurityPinKeypad(
-                title = stringResource(R.string.applock_locked_title),
-                subtitle = activeSubtitle,
-                isErrorSubtitle = errorMessage != null || lockoutSeconds > 0,
-                stepLabel = null,
-                enteredPin = enteredPin,
-                showBiometricKey = canUseBiometrics,
-                shakeOffset = shakeOffset.value,
-                onDigitPress = { digit ->
-                    if (lockoutSeconds > 0) return@SecurityPinKeypad
-                    if (enteredPin.length < 4) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        errorMessage = null
-                        val newPin = enteredPin + digit
-                        enteredPin = newPin
+        SecurityPinKeypad(
+            title = stringResource(R.string.applock_locked_title),
+            subtitle = activeSubtitle,
+            isErrorSubtitle = errorMessage != null || lockoutSeconds > 0,
+            stepLabel = null,
+            enteredPin = enteredPin,
+            showBiometricKey = canUseBiometrics,
+            shakeOffset = shakeOffset.value,
+            onDigitPress = { digit ->
+                if (lockoutSeconds > 0) return@SecurityPinKeypad
+                if (enteredPin.length < 4) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    errorMessage = null
+                    val newPin = enteredPin + digit
+                    enteredPin = newPin
 
-                        if (newPin.length == 4) {
-                            val currentLockout = authManager.getRemainingLockoutSeconds(context)
-                            if (currentLockout > 0) {
-                                lockoutSeconds = currentLockout
-                                enteredPin = ""
-                            } else if (authManager.verifyPin(context, newPin)) {
+                    if (newPin.length == 4) {
+                        val currentLockout = authManager.getRemainingLockoutSeconds(context)
+                        if (currentLockout > 0) {
+                            lockoutSeconds = currentLockout
+                            enteredPin = ""
+                        } else if (authManager.verifyPin(context, newPin)) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            enteredPin = ""
+                            errorMessage = null
+                            onUnlocked()
+                        } else {
+                            coroutineScope.launch {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                runPinErrorShake(shakeOffset)
                                 enteredPin = ""
-                                errorMessage = null
-                                onUnlocked()
-                            } else {
-                                coroutineScope.launch {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    shakeOffset.animateTo(20f, spring(stiffness = Spring.StiffnessHigh))
-                                    shakeOffset.animateTo(-20f, spring(stiffness = Spring.StiffnessHigh))
-                                    shakeOffset.animateTo(10f, spring(stiffness = Spring.StiffnessHigh))
-                                    shakeOffset.animateTo(0f, spring(stiffness = Spring.StiffnessHigh))
-                                    enteredPin = ""
-                                    val newLockout = authManager.getRemainingLockoutSeconds(context)
-                                    if (newLockout > 0) {
-                                        lockoutSeconds = newLockout
-                                    } else {
-                                        errorMessage = incorrectPinText
-                                    }
-                                }
+                                val newLockout = authManager.getRemainingLockoutSeconds(context)
+                                if (newLockout > 0) lockoutSeconds = newLockout else errorMessage = incorrectPinText
                             }
                         }
                     }
-                },
-                onBackspace = {
-                    if (enteredPin.isNotEmpty()) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        enteredPin = enteredPin.dropLast(1)
-                    }
-                },
-                onBiometricPress = {
-                    activity?.let {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        authManager.authenticateWithBiometrics(
-                            activity = it,
-                            negativeButtonText = cancelText,
-                            onSuccess = {
-                                enteredPin = ""
-                                errorMessage = null
-                                onUnlocked()
-                            },
-                            onNegativeButton = {},
-                            onFailure = {}
-                        )
-                    }
                 }
-            )
-        }
+            },
+            onBackspace = {
+                if (enteredPin.isNotEmpty()) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    enteredPin = enteredPin.dropLast(1)
+                }
+            },
+            onBiometricPress = {
+                activity?.let {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    authManager.authenticateWithBiometrics(
+                        activity = it,
+                        negativeButtonText = cancelText,
+                        onSuccess = {
+                            enteredPin = ""
+                            errorMessage = null
+                            onUnlocked()
+                        },
+                        onNegativeButton = {},
+                        onFailure = {},
+                    )
+                }
+            },
+        )
     }
 }
 
 /**
- * Full-screen dialog handling App Lock PIN setup, PIN change, and verification before disabling.
+ * Full-screen One UI 9 dialog handling App Lock PIN setup, change, and verification.
  */
 @Composable
 fun AppLockPinFlowDialog(
     mode: AppLockDialogMode,
     authManager: AppLockAuthManager,
     onSuccess: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
+    val c = OneUi.colors
 
     var stage by remember(mode) {
         mutableStateOf(
@@ -308,10 +291,7 @@ fun AppLockPinFlowDialog(
 
     suspend fun triggerShake(message: String?) {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        shakeOffset.animateTo(20f, spring(stiffness = Spring.StiffnessHigh))
-        shakeOffset.animateTo(-20f, spring(stiffness = Spring.StiffnessHigh))
-        shakeOffset.animateTo(10f, spring(stiffness = Spring.StiffnessHigh))
-        shakeOffset.animateTo(0f, spring(stiffness = Spring.StiffnessHigh))
+        runPinErrorShake(shakeOffset)
         enteredPin = ""
         errorMessage = message
     }
@@ -353,120 +333,112 @@ fun AppLockPinFlowDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+            decorFitsSystemWindows = false,
+        ),
     ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.surfaceContainerLow
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(c.background)
+                .statusBarsPadding()
+                .navigationBarsPadding(),
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
+                    .align(Alignment.TopStart)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .size(44.dp)
+                    .recoilClickable(RecoilKind.Button, CircleShape, onClick = onDismiss),
+                contentAlignment = Alignment.Center,
             ) {
-                // Top Back / Cancel circular button
-                FilledTonalIconButton(
-                    onClick = onDismiss,
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                        .size(40.dp)
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
-                        contentDescription = stringResource(R.string.action_cancel),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                Icon(
+                    painter = OneUiIcons.painter(OneUiIcons.Back),
+                    contentDescription = stringResource(R.string.action_cancel),
+                    tint = c.onSurface,
+                    modifier = Modifier.size(OneUiDimens.IconSize),
+                )
+            }
 
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    SecurityPinKeypad(
-                        title = title,
-                        subtitle = subtitle,
-                        isErrorSubtitle = errorMessage != null || isLockedOutInVerifyStage,
-                        stepLabel = stepLabel,
-                        enteredPin = enteredPin,
-                        showBiometricKey = false,
-                        shakeOffset = shakeOffset.value,
-                        onDigitPress = { digit ->
-                            if (isLockedOutInVerifyStage) return@SecurityPinKeypad
-                            if (enteredPin.length < 4) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                errorMessage = null
-                                val newPin = enteredPin + digit
-                                enteredPin = newPin
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                SecurityPinKeypad(
+                    title = title,
+                    subtitle = subtitle,
+                    isErrorSubtitle = errorMessage != null || isLockedOutInVerifyStage,
+                    stepLabel = stepLabel,
+                    enteredPin = enteredPin,
+                    showBiometricKey = false,
+                    shakeOffset = shakeOffset.value,
+                    onDigitPress = { digit ->
+                        if (isLockedOutInVerifyStage) return@SecurityPinKeypad
+                        if (enteredPin.length < 4) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            errorMessage = null
+                            val newPin = enteredPin + digit
+                            enteredPin = newPin
 
-                                if (newPin.length == 4) {
-                                    when (stage) {
-                                        AppLockPinStage.VERIFY_CURRENT_PIN -> {
-                                            val currentLockout = authManager.getRemainingLockoutSeconds(context)
-                                            if (currentLockout > 0) {
-                                                lockoutSeconds = currentLockout
-                                                enteredPin = ""
-                                            } else if (authManager.verifyPin(context, newPin)) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                enteredPin = ""
-                                                if (mode != AppLockDialogMode.CHANGE_PIN) {
-                                                    onSuccess()
-                                                } else {
-                                                    stage = AppLockPinStage.ENTER_NEW_PIN
-                                                }
+                            if (newPin.length == 4) {
+                                when (stage) {
+                                    AppLockPinStage.VERIFY_CURRENT_PIN -> {
+                                        val currentLockout = authManager.getRemainingLockoutSeconds(context)
+                                        if (currentLockout > 0) {
+                                            lockoutSeconds = currentLockout
+                                            enteredPin = ""
+                                        } else if (authManager.verifyPin(context, newPin)) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            enteredPin = ""
+                                            if (mode != AppLockDialogMode.CHANGE_PIN) {
+                                                onSuccess()
                                             } else {
-                                                coroutineScope.launch {
-                                                    val newLockout = authManager.getRemainingLockoutSeconds(context)
-                                                    if (newLockout > 0) {
-                                                        lockoutSeconds = newLockout
-                                                        triggerShake(null)
-                                                    } else {
-                                                        triggerShake(incorrectPinText)
-                                                    }
+                                                stage = AppLockPinStage.ENTER_NEW_PIN
+                                            }
+                                        } else {
+                                            coroutineScope.launch {
+                                                val newLockout = authManager.getRemainingLockoutSeconds(context)
+                                                if (newLockout > 0) {
+                                                    lockoutSeconds = newLockout
+                                                    triggerShake(null)
+                                                } else {
+                                                    triggerShake(incorrectPinText)
                                                 }
                                             }
                                         }
+                                    }
 
-                                        AppLockPinStage.ENTER_NEW_PIN -> {
-                                            firstEnteredPin = newPin
+                                    AppLockPinStage.ENTER_NEW_PIN -> {
+                                        firstEnteredPin = newPin
+                                        enteredPin = ""
+                                        stage = AppLockPinStage.CONFIRM_NEW_PIN
+                                    }
+
+                                    AppLockPinStage.CONFIRM_NEW_PIN -> {
+                                        if (newPin == firstEnteredPin) {
+                                            authManager.savePin(context, newPin)
                                             enteredPin = ""
-                                            stage = AppLockPinStage.CONFIRM_NEW_PIN
-                                        }
-
-                                        AppLockPinStage.CONFIRM_NEW_PIN -> {
-                                            if (newPin == firstEnteredPin) {
-                                                authManager.savePin(context, newPin)
-                                                enteredPin = ""
-                                                Toast.makeText(context, pinSavedText, Toast.LENGTH_SHORT).show()
-                                                onSuccess()
-                                            } else {
-                                                coroutineScope.launch {
-                                                    firstEnteredPin = ""
-                                                    stage = AppLockPinStage.ENTER_NEW_PIN
-                                                    triggerShake(pinMismatchText)
-                                                }
+                                            Toast.makeText(context, pinSavedText, Toast.LENGTH_SHORT).show()
+                                            onSuccess()
+                                        } else {
+                                            coroutineScope.launch {
+                                                firstEnteredPin = ""
+                                                stage = AppLockPinStage.ENTER_NEW_PIN
+                                                triggerShake(pinMismatchText)
                                             }
                                         }
                                     }
                                 }
                             }
-                        },
-                        onBackspace = {
-                            if (enteredPin.isNotEmpty()) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                enteredPin = enteredPin.dropLast(1)
-                            }
-                        },
-                        onBiometricPress = {}
-                    )
-                }
+                        }
+                    },
+                    onBackspace = {
+                        if (enteredPin.isNotEmpty()) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            enteredPin = enteredPin.dropLast(1)
+                        }
+                    },
+                    onBiometricPress = {},
+                )
             }
         }
     }
@@ -485,179 +457,176 @@ fun SecurityPinKeypad(
     onDigitPress: (String) -> Unit,
     onBackspace: () -> Unit,
     onBiometricPress: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
+    val c = OneUi.colors
     Column(
         modifier = modifier
+            .widthIn(max = 420.dp)
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 28.dp, vertical = 16.dp),
+            .padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.Center,
     ) {
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(56.dp)
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(c.surface, CircleShape),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_lock),
-                    contentDescription = null,
-                    modifier = Modifier.size(26.dp)
-                )
-            }
+            Icon(
+                painter = OneUiIcons.painter(OneUiIcons.Lock),
+                contentDescription = null,
+                tint = c.accent,
+                modifier = Modifier.size(26.dp),
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
-            color = MaterialTheme.colorScheme.onSurface,
+            style = OneUi.type.toolbarTitle.copy(fontSize = 22.sp),
+            color = c.onSurface,
             textAlign = TextAlign.Center,
             maxLines = 1,
-            softWrap = false
+            softWrap = false,
         )
 
         Spacer(modifier = Modifier.height(6.dp))
 
         Text(
             text = subtitle,
-            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-            color = if (isErrorSubtitle) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = OneUi.type.body.copy(fontFeatureSettings = "tnum"),
+            color = if (isErrorSubtitle) c.negative else c.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            maxLines = 2
+            maxLines = 2,
         )
 
         if (stepLabel != null) {
             Spacer(modifier = Modifier.height(10.dp))
-            Surface(
-                shape = ShapeFull,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(c.surfaceContainer, CircleShape)
+                    .padding(horizontal = 14.dp, vertical = 5.dp),
             ) {
                 Text(
                     text = stepLabel,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    style = OneUi.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                    color = c.onSurfaceVariant,
                 )
             }
         }
 
         if (!securityNote.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(12.dp))
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(OneUiShapes.TileSmall)
+                    .background(c.surface)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
                 Text(
                     text = securityNote,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = OneUi.type.listSecondary,
+                    color = c.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(28.dp))
 
-        // Morphing PIN slot indicators (clean, borderless)
+        // PIN dots with smooth One UI decelerate scale
         Row(
             modifier = Modifier
                 .offset(x = shakeOffset.dp)
                 .padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             repeat(4) { index ->
                 val isFilled = index < enteredPin.length
                 val dotScale by animateFloatAsState(
-                    targetValue = if (isFilled) 1.2f else 1f,
-                    animationSpec = MotionTokens.bouncySpring(),
-                    label = "securityPinDotScale"
+                    targetValue = if (isFilled) 1.15f else 1f,
+                    animationSpec = tween(OneUiDuration.Short, easing = OneUiEasing.Default),
+                    label = "securityPinDotScale",
                 )
-
-                Surface(
-                    shape = CircleShape,
-                    color = when {
-                        isErrorSubtitle && !isFilled -> MaterialTheme.colorScheme.error.copy(alpha = 0.25f)
-                        isFilled -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
-                    },
+                Box(
                     modifier = Modifier
                         .size(14.dp)
-                        .scale(dotScale)
-                ) {}
+                        .graphicsLayer { scaleX = dotScale; scaleY = dotScale }
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                isErrorSubtitle && !isFilled -> c.negative.copy(alpha = 0.25f)
+                                isFilled -> c.accent
+                                else -> c.surfaceContainerHigh
+                            },
+                            CircleShape,
+                        ),
+                )
             }
         }
 
         Spacer(modifier = Modifier.height(32.dp))
 
-        // Calm circular M3E numeric pad (no phone dialer letters)
+        // One UI 9 circular numeric keypad (72dp circles, flat neutral surface, RecoilKind.Button)
         Column(
             verticalArrangement = Arrangement.spacedBy(14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                SecurityKeypadDigit(digit = "1", onClick = { onDigitPress("1") })
-                SecurityKeypadDigit(digit = "2", onClick = { onDigitPress("2") })
-                SecurityKeypadDigit(digit = "3", onClick = { onDigitPress("3") })
+                SecurityKeypadDigit("1") { onDigitPress("1") }
+                SecurityKeypadDigit("2") { onDigitPress("2") }
+                SecurityKeypadDigit("3") { onDigitPress("3") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                SecurityKeypadDigit(digit = "4", onClick = { onDigitPress("4") })
-                SecurityKeypadDigit(digit = "5", onClick = { onDigitPress("5") })
-                SecurityKeypadDigit(digit = "6", onClick = { onDigitPress("6") })
+                SecurityKeypadDigit("4") { onDigitPress("4") }
+                SecurityKeypadDigit("5") { onDigitPress("5") }
+                SecurityKeypadDigit("6") { onDigitPress("6") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                SecurityKeypadDigit(digit = "7", onClick = { onDigitPress("7") })
-                SecurityKeypadDigit(digit = "8", onClick = { onDigitPress("8") })
-                SecurityKeypadDigit(digit = "9", onClick = { onDigitPress("9") })
+                SecurityKeypadDigit("7") { onDigitPress("7") }
+                SecurityKeypadDigit("8") { onDigitPress("8") }
+                SecurityKeypadDigit("9") { onDigitPress("9") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                 if (showBiometricKey) {
                     SecurityKeypadAction(
-                        icon = ImageVector.vectorResource(R.drawable.ic_ms_fingerprint),
+                        painter = painterResource(R.drawable.ic_ms_fingerprint), // ONEUI-FALLBACK: fingerprint
                         contentDescription = stringResource(R.string.applock_biometric_title),
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        onClick = onBiometricPress
+                        containerColor = c.surface,
+                        contentColor = c.accent,
+                        onClick = onBiometricPress,
                     )
                 } else {
-                    Box(modifier = Modifier.size(74.dp))
+                    Box(modifier = Modifier.size(72.dp))
                 }
 
-                SecurityKeypadDigit(digit = "0", onClick = { onDigitPress("0") })
+                SecurityKeypadDigit("0") { onDigitPress("0") }
 
                 SecurityKeypadAction(
-                    icon = ImageVector.vectorResource(R.drawable.ic_ms_backspace),
+                    painter = painterResource(R.drawable.ic_ms_backspace), // ONEUI-FALLBACK: backspace
                     contentDescription = stringResource(R.string.cd_backspace),
                     containerColor = Color.Transparent,
-                    contentColor = if (enteredPin.isNotEmpty()) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                    onClick = onBackspace
+                    contentColor = if (enteredPin.isNotEmpty()) c.onSurface else c.onSurfaceVariant.copy(alpha = 0.4f),
+                    onClick = onBackspace,
                 )
             }
         }
 
         if (showBiometricKey) {
             Spacer(modifier = Modifier.height(16.dp))
-            TextButton(
+            OneUiTextButton(
+                text = stringResource(R.string.applock_use_biometrics),
                 onClick = onBiometricPress,
-                shape = ShapeFull
-            ) {
-                Text(
-                    text = stringResource(R.string.applock_use_biometrics),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
+            )
         }
     }
 }
@@ -665,89 +634,52 @@ fun SecurityPinKeypad(
 @Composable
 private fun SecurityKeypadDigit(
     digit: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.92f else 1f,
-        animationSpec = MotionTokens.snappySpring(),
-        label = "keypadDigitScale"
-    )
-    val keyShape = if (isPressed) RoundedCornerShape(22.dp) else CircleShape
-
-    Surface(
-        shape = keyShape,
-        color = if (isPressed) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = if (isPressed) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-        shadowElevation = 0.dp,
+    val c = OneUi.colors
+    Box(
         modifier = Modifier
-            .size(74.dp)
-            .scale(scale)
-            .clip(keyShape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            )
+            .size(72.dp)
+            .clip(CircleShape)
+            .background(c.surface, CircleShape)
+            .recoilClickable(RecoilKind.Button, CircleShape, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Text(
-                text = digit,
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontWeight = FontWeight.Normal,
-                    fontFeatureSettings = "tnum"
-                ),
-                maxLines = 1,
-                softWrap = false
-            )
-        }
+        Text(
+            text = digit,
+            style = OneUi.type.hero.copy(
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Normal,
+                fontFeatureSettings = "tnum",
+            ),
+            color = c.onSurface,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 
 @Composable
 private fun SecurityKeypadAction(
-    icon: ImageVector,
+    painter: Painter,
     contentDescription: String,
     containerColor: Color,
     contentColor: Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.92f else 1f,
-        animationSpec = MotionTokens.snappySpring(),
-        label = "keypadActionScale"
-    )
-
-    Surface(
-        shape = CircleShape,
-        color = containerColor,
-        contentColor = contentColor,
-        shadowElevation = 0.dp,
+    Box(
         modifier = Modifier
-            .size(74.dp)
-            .scale(scale)
+            .size(72.dp)
             .clip(CircleShape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            )
+            .background(containerColor, CircleShape)
+            .recoilClickable(RecoilKind.Button, CircleShape, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                modifier = Modifier.size(26.dp)
-            )
-        }
+        Icon(
+            painter = painter,
+            contentDescription = contentDescription,
+            tint = contentColor,
+            modifier = Modifier.size(26.dp),
+        )
     }
 }

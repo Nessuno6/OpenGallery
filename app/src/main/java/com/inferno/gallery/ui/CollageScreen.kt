@@ -74,6 +74,14 @@ import androidx.work.WorkManager
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.inferno.gallery.R
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiAccentButton
+import com.inferno.gallery.ui.oneui.OneUiDimens
+import com.inferno.gallery.ui.oneui.OneUiGray
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.OneUiShapes
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.recoilClickable
 import com.inferno.gallery.data.db.CoreMediaEntity
 import com.inferno.gallery.data.db.DatabaseProvider
 import com.inferno.gallery.ui.editor.components.EditorRulerSlider
@@ -776,8 +784,8 @@ fun CollageScreen(
                         Box(
                             modifier = Modifier
                                 .size(width = canvasWidth, height = canvasHeight)
-                                .shadow(elevation = 8.dp, shape = RoundedCornerShape(14.dp), clip = false)
-                                .clip(RoundedCornerShape(14.dp))
+                                .shadow(elevation = 8.dp, shape = OneUiShapes.TileSmall, clip = false)
+                                .clip(OneUiShapes.TileSmall)
                         ) {
                             // Backdrop Layer (Solid / Gradient / Pattern / 35mm Film Sprockets)
                             CollageBackdropCanvas(
@@ -828,7 +836,7 @@ fun CollageScreen(
                                                     if (isPolaroid || selectedStyle == CollageStyle.SCRAPBOOK) {
                                                         Modifier
                                                             .shadow(4.dp, RoundedCornerShape(safeCorner), clip = false)
-                                                            .background(Color.White, RoundedCornerShape(safeCorner))
+                                                            .background(Color.White, RoundedCornerShape(safeCorner)) // ONEUI-OK: exported Polaroid photo frame
                                                             .padding(
                                                                 start = borderWidth.coerceAtLeast(3f).dp,
                                                                 top = borderWidth.coerceAtLeast(3f).dp,
@@ -843,7 +851,7 @@ fun CollageScreen(
                                                 .background(MaterialTheme.colorScheme.surfaceContainer)
                                                 .then(
                                                     if (!isPolaroid && selectedStyle != CollageStyle.SCRAPBOOK && borderWidth > 0.2f) {
-                                                        Modifier.border(borderWidth.dp, Color.White, slotShape)
+                                                        Modifier.border(borderWidth.dp, Color.White, slotShape) // ONEUI-OK: exported photo frame border
                                                     } else {
                                                         Modifier
                                                     }
@@ -1171,12 +1179,12 @@ fun CollageScreen(
                                             Box(
                                                 modifier = Modifier
                                                     .size(66.dp)
-                                                    .clip(RoundedCornerShape(18.dp))
+                                                    .clip(OneUiShapes.TileSmall)
                                                     .background(bg)
                                                     .border(
                                                         width = if (isSelected) 2.dp else 1.dp,
-                                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                                        shape = RoundedCornerShape(18.dp)
+                                                        color = if (isSelected) OneUi.colors.accent else OneUi.colors.divider,
+                                                        shape = OneUiShapes.TileSmall
                                                     ),
                                                 contentAlignment = Alignment.Center
                                             ) {
@@ -1273,7 +1281,7 @@ fun CollageScreen(
                             CollageEditTab.BACKGROUND -> {
                                 val bgOptions = listOf(
                                     CollageBackground.Solid(Color(0xFFF6F2EA), "Paper"),
-                                    CollageBackground.Solid(Color.White, "White"),
+                                    CollageBackground.Solid(Color.White, "White"), // ONEUI-OK: exported canvas swatch
                                     CollageBackground.Solid(Color(0xFF101113), "Cinema"),
                                     CollageBackground.Solid(Color.Black, "Black"),
                                     CollageBackground.Pattern(Color(0xFFF7F3EB), Color(0x28000000), false, "Dots"),
@@ -1364,10 +1372,10 @@ fun CollageScreen(
                                     itemsIndexed(ratios) { _, (label, value) ->
                                         val isSelected = selectedRatioLabel == label
                                         Surface(
-                                            shape = RoundedCornerShape(18.dp),
-                                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                                            shape = OneUiShapes.TileSmall,
+                                            color = if (isSelected) OneUi.colors.accent.copy(alpha = 0.16f) else OneUi.colors.surfaceContainer,
+                                            contentColor = if (isSelected) OneUi.colors.accent else OneUi.colors.onSurfaceVariant,
+                                            border = if (isSelected) BorderStroke(1.5.dp, OneUi.colors.accent) else null,
                                             onClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 selectedRatioLabel = label
@@ -1387,8 +1395,8 @@ fun CollageScreen(
                                                             .size(width = boxW, height = boxH)
                                                             .border(
                                                                 width = 1.6.dp,
-                                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                shape = RoundedCornerShape(3.dp)
+                                                                color = if (isSelected) OneUi.colors.accent else OneUi.colors.onSurfaceVariant,
+                                                                shape = RoundedCornerShape(3.dp) // ONEUI-OK: aspect ratio wireframe glyph
                                                             )
                                                     )
                                                 }
@@ -1557,13 +1565,13 @@ private fun CollageBackdropCanvas(
             var x = 10.dp.toPx()
             while (x + holeW < w - 6.dp.toPx()) {
                 drawRoundRect(
-                    color = Color.White.copy(alpha = 0.82f),
+                    color = OneUiGray.G01.copy(alpha = 0.82f),
                     topLeft = Offset(x, topY),
                     size = Size(holeW, holeH),
                     cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
                 )
                 drawRoundRect(
-                    color = Color.White.copy(alpha = 0.82f),
+                    color = OneUiGray.G01.copy(alpha = 0.82f),
                     topLeft = Offset(x, botY),
                     size = Size(holeW, holeH),
                     cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
@@ -1687,7 +1695,8 @@ fun LocalGalleryChooser(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                    .height(OneUiDimens.ToolbarHeight)
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -1695,20 +1704,24 @@ fun LocalGalleryChooser(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilledTonalIconButton(
-                        onClick = onDismiss,
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        )
+                    Box(
+                        modifier = Modifier
+                            .size(OneUiDimens.ActionSlot)
+                            .recoilClickable(RecoilKind.Button, CircleShape, onClick = onDismiss),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back), contentDescription = stringResource(R.string.cd_back))
+                        Icon(
+                            painter = OneUiIcons.painter(OneUiIcons.Back),
+                            contentDescription = stringResource(R.string.cd_back),
+                            tint = OneUi.colors.onSurface,
+                            modifier = Modifier.size(OneUiDimens.IconSize)
+                        )
                     }
                     Column {
                         Text(
                             text = stringResource(R.string.collage_picker_title),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface,
+                            style = OneUi.type.subpageTitle,
+                            color = OneUi.colors.onSurface,
                             maxLines = 1
                         )
                         Text(
@@ -1717,31 +1730,21 @@ fun LocalGalleryChooser(
                             } else {
                                 stringResource(R.string.collage_picker_limit_many, maxSelection)
                             },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = OneUi.type.caption,
+                            color = OneUi.colors.onSurfaceVariant,
                             maxLines = 1
                         )
                     }
                 }
 
-                FilledTonalButton(
+                OneUiAccentButton(
+                    text = "$confirmLabelPrefix (${selectedUris.size})",
+                    enabled = selectedUris.isNotEmpty(),
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onConfirm(selectedUris)
-                    },
-                    enabled = selectedUris.isNotEmpty(),
-                    shape = ShapeFull,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                ) {
-                    Text(
-                        "$confirmLabelPrefix (${selectedUris.size})",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        maxLines = 1
-                    )
-                }
+                    }
+                )
             }
 
             if (mediaList.isEmpty()) {
@@ -1809,7 +1812,7 @@ fun LocalGalleryChooser(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.primary,
                                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                                    border = BorderStroke(1.5.dp, Color.White),
+                                    border = BorderStroke(1.5.dp, OneUiGray.G01),
                                     shadowElevation = 2.dp,
                                     modifier = Modifier
                                         .size(24.dp)

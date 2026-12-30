@@ -1,22 +1,31 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
 package com.inferno.gallery.ui.people
 
 import android.app.Application
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
-import com.inferno.gallery.data.SettingsRepository
-import com.inferno.gallery.data.ai.FaceClusteringManager
-import com.inferno.gallery.data.db.CoreMediaEntity
-import com.inferno.gallery.data.db.DatabaseProvider
-import com.inferno.gallery.data.db.PersonEntity
-import com.inferno.gallery.data.db.MergeSuggestionWithPersons
-import androidx.work.WorkInfo
-import androidx.work.WorkManager
+import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import com.inferno.gallery.data.SettingsRepository
+import com.inferno.gallery.data.ai.FaceClusteringManager
 import com.inferno.gallery.data.ai.FaceScanHelper
 import com.inferno.gallery.data.ai.YuNetFaceDetector
+import com.inferno.gallery.data.db.CoreMediaEntity
+import com.inferno.gallery.data.db.DatabaseProvider
+import com.inferno.gallery.data.db.MergeSuggestionWithPersons
+import com.inferno.gallery.data.db.PersonEntity
+import com.inferno.gallery.data.si.SiConnectionState
+import com.inferno.gallery.data.si.SiPeopleMutationResult
+import com.inferno.gallery.data.si.SiStatus
+import com.inferno.gallery.data.si.SystemIntelligenceClient
 import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +36,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -41,10 +52,87 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
     private val faceDao = database.faceDao()
     private val clusteringManager = FaceClusteringManager.getInstance(application)
     val settingsRepository = SettingsRepository.getInstance(application)
+    private val siClient = SystemIntelligenceClient.getInstance(application)
+
+    private val _siStatus = MutableStateFlow(SiStatus(state = SiConnectionState.NOT_INSTALLED))
+    val siStatus: StateFlow<SiStatus> = _siStatus.asStateFlow()
+
+    val isUsingSystemIntelligencePeople: StateFlow<Boolean> = combine(
+        settingsRepository.useSystemIntelligenceFlow,
+        _siStatus
+    ) { useSi, status ->
+        useSi && status.isConnected
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    private val _siVisiblePeople = MutableStateFlow<List<PersonEntity>>(emptyList())
+    private val _siAllPeopleIncludingHidden = MutableStateFlow<List<PersonEntity>>(emptyList())
+    private val _siPeopleRevision = MutableStateFlow(0L)
+
+    @Volatile
+    private var siPeopleObserverRegistered = false
+
+    private val siPeopleObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            refreshSiPeople()
+        }
+    }
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
             faceDao.recalculateAllPersonFaceCounts()
+            refreshSiPeopleInternal()
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            settingsRepository.useSystemIntelligenceFlow.collect { enabled ->
+                if (enabled) {
+                    refreshSiPeopleInternal()
+                }
+            }
+        }
+    }
+
+    private fun ensureSiPeopleObserverRegistered() {
+        if (siPeopleObserverRegistered) return
+        runCatching {
+            getApplication<Application>().contentResolver.registerContentObserver(
+                SystemIntelligenceClient.buildPeopleUri(),
+                true,
+                siPeopleObserver
+            )
+            siPeopleObserverRegistered = true
+        }.onFailure { e ->
+            Log.w("PeopleViewModel", "Unable to register SI people observer: ${e.message}")
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        if (siPeopleObserverRegistered) {
+            runCatching {
+                getApplication<Application>().contentResolver.unregisterContentObserver(siPeopleObserver)
+            }
+            siPeopleObserverRegistered = false
+        }
+    }
+
+    private suspend fun refreshSiPeopleInternal() {
+        val status = siClient.inspectStatus()
+        _siStatus.value = status
+        val useSi = settingsRepository.useSystemIntelligenceFlow.first()
+        if (useSi && status.isConnected) {
+            ensureSiPeopleObserverRegistered()
+            val allSi = siClient.getPeople(includeHidden = true, includeSingleDay = false)
+            val mappedAll = allSi.map { it.toPersonEntity() }
+            _siAllPeopleIncludingHidden.value = mappedAll
+            _siVisiblePeople.value = mappedAll.filter { !it.isHidden }
+            _siPeopleRevision.value = _siPeopleRevision.value + 1L
+            _isInitialLoading.value = false
+        }
+    }
+
+    fun refreshSiPeople() {
+        viewModelScope.launch(Dispatchers.IO) {
+            refreshSiPeopleInternal()
         }
     }
 
@@ -137,7 +225,13 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     val promotedPersons: StateFlow<List<PersonEntity>> = combine(
-        faceDao.observePromotedPersons(),
+        combine(
+            isUsingSystemIntelligencePeople,
+            _siVisiblePeople,
+            faceDao.observePromotedPersons()
+        ) { useSi, siPeople, localPeople ->
+            if (useSi) siPeople.filter { it.isPromoted } else localPeople
+        },
         settingsRepository.pinnedPeopleOrderFlow,
         _searchQuery
     ) { list, pinnedOrder, query ->
@@ -160,7 +254,13 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val allPersons: StateFlow<List<PersonEntity>> = combine(
-        faceDao.observeAllVisiblePersons(),
+        combine(
+            isUsingSystemIntelligencePeople,
+            _siVisiblePeople,
+            faceDao.observeAllVisiblePersons()
+        ) { useSi, siPeople, localPeople ->
+            if (useSi) siPeople else localPeople
+        },
         settingsRepository.pinnedPeopleOrderFlow,
         _searchQuery
     ) { list, pinnedOrder, query ->
@@ -182,12 +282,23 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val allPersonsIncludingHidden: StateFlow<List<PersonEntity>> = faceDao.observeAllPersonsIncludingHidden()
+    val allPersonsIncludingHidden: StateFlow<List<PersonEntity>> = combine(
+        isUsingSystemIntelligencePeople,
+        _siAllPeopleIncludingHidden,
+        faceDao.observeAllPersonsIncludingHidden()
+    ) { useSi, siPeople, localPeople ->
+        if (useSi) siPeople else localPeople
+    }
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val totalPeopleCount: StateFlow<Int> = faceDao.observePromotedPersons()
-        .combine(MutableStateFlow(Unit)) { list, _ -> list.size }
+    val totalPeopleCount: StateFlow<Int> = combine(
+        isUsingSystemIntelligencePeople,
+        _siVisiblePeople,
+        faceDao.observePromotedPersons()
+    ) { useSi, siPeople, localPeople ->
+        if (useSi) siPeople.count { it.isPromoted } else localPeople.size
+    }
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
@@ -293,13 +404,55 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
     suspend fun checkNameCollision(personId: Long, name: String): PersonEntity? {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return null
+        if (isUsingSystemIntelligencePeople.value) {
+            return _siAllPeopleIncludingHidden.value.firstOrNull {
+                it.id != personId && it.name.equals(trimmed, ignoreCase = true)
+            }
+        }
         return faceDao.findPersonByName(trimmed, personId)
     }
 
     fun setPersonName(personId: Long, name: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val trimmed = name.trim().ifEmpty { null }
-            faceDao.setPersonName(personId, trimmed)
+            val trimmed = name.trim()
+            if (isUsingSystemIntelligencePeople.value) {
+                if (trimmed.isNotEmpty()) {
+                    siClient.renamePerson(personId = personId, name = trimmed)
+                    refreshSiPeopleInternal()
+                }
+            } else {
+                faceDao.setPersonName(personId, trimmed.ifEmpty { null })
+            }
+        }
+    }
+
+    fun renamePerson(
+        personId: Long,
+        name: String,
+        relationship: String? = null,
+        contactUri: String? = null,
+        onComplete: ((SiPeopleMutationResult) -> Unit)? = null
+    ) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO + NonCancellable) {
+                val trimmed = name.trim()
+                if (isUsingSystemIntelligencePeople.value) {
+                    val res = siClient.renamePerson(
+                        personId = personId,
+                        name = trimmed,
+                        relationship = relationship,
+                        contactUri = contactUri
+                    )
+                    if (res.ok) {
+                        refreshSiPeopleInternal()
+                    }
+                    res
+                } else {
+                    faceDao.setPersonName(personId, trimmed.ifEmpty { null })
+                    SiPeopleMutationResult(ok = true, personId = personId)
+                }
+            }
+            onComplete?.invoke(result)
         }
     }
 
@@ -399,14 +552,24 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
 
     fun hidePerson(personId: Long) {
         viewModelScope.launch(Dispatchers.IO) {
-            faceDao.setPersonHidden(personId, true)
+            if (isUsingSystemIntelligencePeople.value) {
+                siClient.setPersonHidden(personId, hidden = true)
+                refreshSiPeopleInternal()
+            } else {
+                faceDao.setPersonHidden(personId, true)
+            }
             _selectedPersonIds.value = _selectedPersonIds.value - personId
         }
     }
 
     fun unhidePerson(personId: Long) {
         viewModelScope.launch(Dispatchers.IO) {
-            faceDao.setPersonHidden(personId, false)
+            if (isUsingSystemIntelligencePeople.value) {
+                siClient.setPersonHidden(personId, hidden = false)
+                refreshSiPeopleInternal()
+            } else {
+                faceDao.setPersonHidden(personId, false)
+            }
         }
     }
 
@@ -486,8 +649,16 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val success = withContext(Dispatchers.IO + NonCancellable) {
                 try {
-                    clusteringManager.mergePersons(sourcePersonId, targetPersonId)
-                    true
+                    if (isUsingSystemIntelligencePeople.value) {
+                        val res = siClient.mergePeople(sourcePersonId, targetPersonId)
+                        if (res.ok) {
+                            refreshSiPeopleInternal()
+                        }
+                        res.ok
+                    } else {
+                        clusteringManager.mergePersons(sourcePersonId, targetPersonId)
+                        true
+                    }
                 } catch (e: Exception) {
                     Log.e("PeopleViewModel", "Failed to merge persons: ${e.message}", e)
                     false
@@ -508,8 +679,25 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val success = withContext(Dispatchers.IO + NonCancellable) {
                 try {
-                    clusteringManager.mergeMultiplePersons(sourcePersonIds, targetPersonId)
-                    true
+                    if (isUsingSystemIntelligencePeople.value) {
+                        var currentTarget = targetPersonId
+                        var anyMerged = false
+                        for (sourceId in sourcePersonIds.distinct()) {
+                            if (sourceId == currentTarget) continue
+                            val res = siClient.mergePeople(sourceId, currentTarget)
+                            if (res.ok) {
+                                anyMerged = true
+                                if (res.personId > 0L) currentTarget = res.personId
+                            }
+                        }
+                        if (anyMerged) {
+                            refreshSiPeopleInternal()
+                        }
+                        anyMerged
+                    } else {
+                        clusteringManager.mergeMultiplePersons(sourcePersonIds, targetPersonId)
+                        true
+                    }
                 } catch (e: Exception) {
                     Log.e("PeopleViewModel", "Failed to merge multiple persons: ${e.message}", e)
                     false
@@ -600,18 +788,72 @@ class PeopleViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun observeMediaForPerson(personId: Long): Flow<List<CoreMediaEntity>> {
-        return faceDao.observeMediaForPerson(personId).flowOn(Dispatchers.IO)
+        return combine(
+            isUsingSystemIntelligencePeople,
+            _siPeopleRevision
+        ) { useSi, rev -> useSi to rev }
+            .flatMapLatest { (useSi, _) ->
+                if (useSi) {
+                    flow {
+                        emit(loadSiMediaForPerson(personId))
+                    }
+                } else {
+                    faceDao.observeMediaForPerson(personId)
+                }
+            }
+            .flowOn(Dispatchers.IO)
     }
 
-    fun observePerson(personId: Long): Flow<PersonEntity?> = flow {
-        emit(faceDao.getPersonById(personId))
-        faceDao.observeAllVisiblePersons().collect { list ->
-            emit(list.find { it.id == personId })
+    private suspend fun loadSiMediaForPerson(personId: Long): List<CoreMediaEntity> {
+        val siPhotos = siClient.getPhotosForPerson(personId = personId, limit = 500)
+        if (siPhotos.isEmpty()) return emptyList()
+
+        val mediaDao = database.mediaDao()
+        val vaultUris = database.vaultDao().getAllOriginalUris().toHashSet()
+        val vaultPaths = database.vaultDao().getAllOriginalPaths().toHashSet()
+        val mediaIds = siPhotos.mapNotNull { it.mediaStoreId }.distinct()
+        val entitiesById = if (mediaIds.isNotEmpty()) {
+            mediaDao.getMediaByIdsListChunked(mediaIds).associateBy { it.id }
+        } else {
+            emptyMap()
         }
-    }.flowOn(Dispatchers.IO)
+
+        val resolved = LinkedHashMap<Long, CoreMediaEntity>(siPhotos.size)
+        for (photo in siPhotos) {
+            val entity = photo.mediaStoreId?.let { entitiesById[it] }
+                ?: photo.uri.takeIf { it.isNotBlank() }?.let { mediaDao.getMediaByUri(it) }
+                ?: photo.path.takeIf { it.isNotBlank() }?.let { mediaDao.getMediaByPath(it) }
+            if (entity != null &&
+                entity.bucketName != "Trash" &&
+                entity.uriString !in vaultUris &&
+                entity.filePath !in vaultPaths
+            ) {
+                resolved.putIfAbsent(entity.id, entity)
+            }
+        }
+        return resolved.values.sortedByDescending { it.dateAdded }
+    }
+
+    fun observePerson(personId: Long): Flow<PersonEntity?> =
+        isUsingSystemIntelligencePeople.flatMapLatest { useSi ->
+            if (useSi) {
+                _siAllPeopleIncludingHidden.map { list -> list.find { it.id == personId } }
+            } else {
+                flow {
+                    emit(faceDao.getPersonById(personId))
+                    faceDao.observeAllVisiblePersons().collect { list ->
+                        emit(list.find { it.id == personId })
+                    }
+                }
+            }
+        }.flowOn(Dispatchers.IO)
 
     fun startFaceIndexing(forceRescan: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
+            if (settingsRepository.useSystemIntelligenceFlow.first() && siClient.inspectStatus().isConnected) {
+                refreshSiPeopleInternal()
+                return@launch
+            }
             val engine = com.inferno.gallery.data.ai.FaceRecognitionEngine.getInstance(getApplication())
             if (!engine.isModelDownloaded()) {
                 startFaceModelDownload()

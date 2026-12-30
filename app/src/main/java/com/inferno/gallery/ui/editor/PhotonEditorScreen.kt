@@ -13,19 +13,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -41,17 +34,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,6 +52,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -120,7 +109,17 @@ import com.inferno.gallery.ui.editor.studios.FiltersStudio
 import com.inferno.gallery.ui.editor.studios.MarkupStudio
 import com.inferno.gallery.ui.editor.studios.MoreStudio
 import com.inferno.gallery.ui.editor.studios.ToolSearchSheet
-import com.inferno.gallery.ui.theme.PhotonStudioTheme
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiDarkColors
+import com.inferno.gallery.ui.oneui.OneUiDialog
+import com.inferno.gallery.ui.oneui.OneUiDuration
+import com.inferno.gallery.ui.oneui.OneUiEasing
+import com.inferno.gallery.ui.oneui.OneUiGray
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.OneUiTextButton
+import com.inferno.gallery.ui.oneui.OneUiTheme
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.recoilClickable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -402,9 +401,9 @@ fun PhotonEditorScreen(
         if (isComparingOriginal) null else ColorFilter.colorMatrix(combinedMatrix)
     }
 
-    PhotonStudioTheme {
-    val wellColor = MaterialTheme.colorScheme.background
-    val trayColor = MaterialTheme.colorScheme.surfaceContainerLow
+    OneUiTheme(darkTheme = true) {
+    val wellColor = OneUiGray.G100
+    val trayColor = OneUiGray.G95
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = wellColor,
@@ -713,7 +712,7 @@ fun PhotonEditorScreen(
                                         animProgress.snapTo(0f)
                                         animProgress.animateTo(
                                             targetValue = 1f,
-                                            animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+                                            animationSpec = tween(durationMillis = OneUiDuration.Short, easing = OneUiEasing.Default)
                                         )
                                     }
                                     dragStartCropSnapshot?.let { startSnap ->
@@ -782,22 +781,22 @@ fun PhotonEditorScreen(
                     // 5. Hold-to-compare "Original" pill badge
                     androidx.compose.animation.AnimatedVisibility(
                         visible = isComparingOriginal,
-                        enter = fadeIn(tween(120)),
-                        exit = fadeOut(tween(120)),
+                        enter = fadeIn(tween(OneUiDuration.Short, easing = OneUiEasing.Default)),
+                        exit = fadeOut(tween(OneUiDuration.PopupExit, easing = OneUiEasing.Exit)),
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .padding(top = 12.dp)
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.72f),
-                            tonalElevation = 6.dp
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(OneUiDarkColors.toast)
+                                .padding(horizontal = 16.dp, vertical = 7.dp)
                         ) {
                             Text(
                                 text = stringResource(R.string.editor_action_original),
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                color = OneUiGray.G01,
+                                style = OneUi.type.chip.copy(fontWeight = FontWeight.SemiBold)
                             )
                         }
                     }
@@ -805,45 +804,41 @@ fun PhotonEditorScreen(
                     // 6. Floating Markup Zoom Reset Pill (top-start corner)
                     androidx.compose.animation.AnimatedVisibility(
                         visible = selectedTab == EditorTab.MARKUP && markupZoom > 1.05f,
-                        enter = fadeIn(tween(150)),
-                        exit = fadeOut(tween(150)),
+                        enter = fadeIn(tween(OneUiDuration.Short, easing = OneUiEasing.Default)),
+                        exit = fadeOut(tween(OneUiDuration.PopupExit, easing = OneUiEasing.Exit)),
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(top = 12.dp, start = 12.dp)
                     ) {
-                        Surface(
-                            onClick = {
-                                markupZoom = 1f
-                                markupPanX = 0f
-                                markupPanY = 0f
-                            },
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.9f),
-                            tonalElevation = 4.dp,
-                            shadowElevation = 2.dp
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(OneUiGray.G90)
+                                .recoilClickable(RecoilKind.Button, CircleShape) {
+                                    markupZoom = 1f
+                                    markupPanX = 0f
+                                    markupPanY = 0f
+                                }
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_ms_thin_refresh),
-                                    contentDescription = stringResource(R.string.editor_cd_reset_zoom),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.editor_zoom_reset_pill, (markupZoom * 100).toInt()),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
+                            Icon(
+                                painter = OneUiIcons.painter(OneUiIcons.Refresh),
+                                contentDescription = stringResource(R.string.editor_cd_reset_zoom),
+                                tint = OneUiDarkColors.accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.editor_zoom_reset_pill, (markupZoom * 100).toInt()),
+                                style = OneUi.type.caption.copy(fontWeight = FontWeight.Medium),
+                                color = OneUiGray.G01
+                            )
                         }
                     }
                 } else if (isLoadingBitmap) {
                     CircularProgressIndicator(
-                        color = MaterialTheme.colorScheme.primary,
+                        color = OneUiDarkColors.accent,
                         modifier = Modifier.size(40.dp)
                     )
                 } else {
@@ -853,8 +848,8 @@ fun PhotonEditorScreen(
                     ) {
                         Text(
                             text = loadError ?: stringResource(R.string.editor_err_open_image),
-                            color = Color.White,
-                            style = MaterialTheme.typography.bodyMedium
+                            color = OneUiGray.G01,
+                            style = OneUi.type.body
                         )
                     }
                 }
@@ -863,15 +858,16 @@ fun PhotonEditorScreen(
         }
 
             // ── BOTTOM STUDIOS CONTAINER ──────────────────────────────────
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = trayColor
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(trayColor)
             ) {
-                val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
                 AnimatedContent(
                     targetState = selectedTab,
                     transitionSpec = {
-                        fadeIn(animationSpec = effectsSpec) togetherWith fadeOut(animationSpec = effectsSpec)
+                        fadeIn(tween(OneUiDuration.Short, easing = OneUiEasing.Default)) togetherWith
+                            fadeOut(tween(OneUiDuration.PopupExit, easing = OneUiEasing.Exit))
                     },
                     label = "editorStudioSwitch"
                 ) { activeTab ->
@@ -1145,59 +1141,60 @@ fun PhotonEditorScreen(
 
     // ── 9. Discard Changes Confirmation Dialog ───────────────────────────
     if (showDiscardDialog) {
-        AlertDialog(
+        OneUiDialog(
             onDismissRequest = { showDiscardDialog = false },
-            title = { Text(text = stringResource(R.string.dialog_discard_edits_title)) },
-            text = { Text(text = stringResource(R.string.dialog_discard_edits_msg)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDiscardDialog = false
-                        onBack()
-                    }
+            title = stringResource(R.string.dialog_discard_edits_title),
+            buttons = {
+                OneUiTextButton(
+                    text = stringResource(R.string.action_keep_editing),
+                    onClick = { showDiscardDialog = false }
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .recoilClickable(RecoilKind.Button, CircleShape) {
+                            showDiscardDialog = false
+                            onBack()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
-                    Text(text = stringResource(R.string.action_discard), color = MaterialTheme.colorScheme.error)
+                    Text(
+                        text = stringResource(R.string.action_discard),
+                        style = OneUi.type.button,
+                        color = OneUiDarkColors.negative
+                    )
                 }
             }
-,
-            dismissButton = {
-                TextButton(onClick = { showDiscardDialog = false }) {
-                    Text(text = stringResource(R.string.action_keep_editing))
-                }
-            }
-
-        )
+        ) {
+            Text(
+                text = stringResource(R.string.dialog_discard_edits_msg),
+                style = OneUi.type.body,
+                color = OneUiGray.G40
+            )
+        }
     }
 
     // ── 10. Saving Copy Modal Progress Overlay ───────────────────────────
     if (isSaving) {
-        Dialog(
+        OneUiDialog(
             onDismissRequest = { /* Prevent dismiss while saving */ },
             properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)
         ) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 6.dp
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(24.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(28.dp),
-                        strokeWidth = 3.dp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = savingMessage,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+                CircularProgressIndicator(
+                    modifier = Modifier.size(28.dp),
+                    strokeWidth = 3.dp,
+                    color = OneUiDarkColors.accent
+                )
+                Text(
+                    text = savingMessage,
+                    style = OneUi.type.listPrimary,
+                    color = OneUiGray.G01
+                )
             }
-
         }
     }
     }

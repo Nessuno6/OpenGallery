@@ -21,6 +21,13 @@ import com.inferno.gallery.data.BucketNames
 import com.inferno.gallery.data.AlbumLayoutMode
 import com.inferno.gallery.data.MediaQueryBuilder
 import com.inferno.gallery.data.db.PersonEntity
+import com.inferno.gallery.data.si.SiAskUiState
+import com.inferno.gallery.data.si.SiConnectionState
+import com.inferno.gallery.data.si.SiDescription
+import com.inferno.gallery.data.si.SiMediaHit
+import com.inferno.gallery.data.si.SiStatus
+import com.inferno.gallery.data.si.SystemIntelligenceClient
+import com.inferno.gallery.workers.utils.AiWorkerCoordinator
 import android.util.Log
 
 import kotlinx.coroutines.CancellationException
@@ -49,6 +56,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
 import androidx.paging.PagingData
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
@@ -211,6 +219,108 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     private val repository = LocalMediaRepository(application.contentResolver, application.packageName)
     val settingsRepository = SettingsRepository.getInstance(application)
+    private val siClient = SystemIntelligenceClient.getInstance(application)
+
+    val useSystemIntelligence: StateFlow<Boolean> = settingsRepository.useSystemIntelligenceFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = true
+    )
+
+    private val _siStatus = MutableStateFlow(SiStatus(state = SiConnectionState.NOT_INSTALLED))
+    val siStatus: StateFlow<SiStatus> = _siStatus.asStateFlow()
+
+    @Volatile
+    private var siStatusProbed = false
+
+    private val _siPeopleCache = MutableStateFlow<List<PersonEntity>>(emptyList())
+
+    private val _siMediaDescription = MutableStateFlow<Map<String, SiDescription>>(emptyMap())
+    val siMediaDescription: StateFlow<Map<String, SiDescription>> = _siMediaDescription.asStateFlow()
+
+    private val _siAskState = MutableStateFlow<SiAskUiState>(SiAskUiState.Idle)
+    val siAskState: StateFlow<SiAskUiState> = _siAskState.asStateFlow()
+
+    private var siAskJob: kotlinx.coroutines.Job? = null
+
+    fun refreshSystemIntelligenceStatus() {
+        viewModelScope.launch(Dispatchers.IO) {
+            refreshSystemIntelligenceStatusInternal()
+        }
+    }
+
+    private suspend fun refreshSystemIntelligenceStatusInternal(): SiStatus {
+        val status = siClient.inspectStatus()
+        siStatusProbed = true
+        _siStatus.value = status
+        val useSi = settingsRepository.useSystemIntelligenceFlow.first()
+        if (useSi && status.isConnected) {
+            AiWorkerCoordinator.cancelRedundantLocalAiWorkers(getApplication())
+            runCatching {
+                _siPeopleCache.value = siClient.getPeople(includeHidden = false, includeSingleDay = false)
+                    .map { it.toPersonEntity() }
+            }
+        }
+        return status
+    }
+
+    fun loadSiMediaDescription(uri: Uri, path: String? = null) {
+        val key = uri.toString()
+        if (key.isBlank() || _siMediaDescription.value.containsKey(key)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            if (!settingsRepository.useSystemIntelligenceFlow.first()) return@launch
+            val status = if (!siStatusProbed) {
+                refreshSystemIntelligenceStatusInternal()
+            } else {
+                _siStatus.value
+            }
+            if (!status.isConnected) return@launch
+            val desc = siClient.describeMedia(uri = uri, preferAi = true, path = path)
+            if (desc != null) {
+                _siMediaDescription.update { it + (key to desc) }
+            }
+        }
+    }
+
+    fun askSystemIntelligenceAboutPhoto(
+        uri: Uri,
+        prompt: String,
+        preferPeerOffload: Boolean = false,
+        allowCloud: Boolean = false
+    ) {
+        val trimmed = prompt.trim()
+        if (trimmed.isEmpty()) return
+        siAskJob?.cancel()
+        _siAskState.value = SiAskUiState.Loading(trimmed)
+        siAskJob = viewModelScope.launch(Dispatchers.IO) {
+            val result = siClient.askAboutPhoto(
+                uri = uri,
+                prompt = trimmed,
+                preferPeerOffload = preferPeerOffload,
+                allowCloud = allowCloud
+            )
+            result.fold(
+                onSuccess = { answer ->
+                    _siAskState.value = SiAskUiState.Answer(answer = answer, prompt = trimmed)
+                },
+                onFailure = { err ->
+                    if (err is SecurityException) {
+                        refreshSystemIntelligenceStatusInternal()
+                    }
+                    _siAskState.value = SiAskUiState.Error(
+                        message = err.message ?: "Unable to get an answer from System Intelligence",
+                        prompt = trimmed
+                    )
+                }
+            )
+        }
+    }
+
+    fun clearSiAskState() {
+        siAskJob?.cancel()
+        siAskJob = null
+        _siAskState.value = SiAskUiState.Idle
+    }
     private val favoritesManager = FavoritesManager(application)
     val favoriteIds: StateFlow<Set<String>> = favoritesManager.favoritesFlow.stateIn(
         scope = viewModelScope,
@@ -1516,6 +1626,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     val smartSearchResults: StateFlow<List<GalleryItem>> = _smartSearchResults.asStateFlow()
 
     init {
+        viewModelScope.launch(Dispatchers.IO) {
+            refreshSystemIntelligenceStatusInternal()
+        }
         viewModelScope.launch {
             settingsRepository.sortOrderFlow.collect { raw ->
                 val parsed = try { SortOrder.valueOf(raw) } catch (e: Exception) { SortOrder.NewToOld }
@@ -3454,7 +3567,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
      */
     val matchingPeople: StateFlow<List<PersonEntity>> = combine(
         searchQuery,
-        database.faceDao().observeAllVisiblePersons(),
+        combine(
+            useSystemIntelligence,
+            _siStatus,
+            _siPeopleCache,
+            database.faceDao().observeAllVisiblePersons()
+        ) { useSi, status, siPeople, localPeople ->
+            if (useSi && status.isConnected && siPeople.isNotEmpty()) siPeople else localPeople
+        },
         settingsRepository.recentSearchesFlow
     ) { query, allPersons, recentSearches ->
         filterMatchingSearchPeople(
@@ -3549,13 +3669,18 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun startSmartSearchIndexing() {
-        val request = OneTimeWorkRequestBuilder<com.inferno.gallery.workers.SmartSearchIndexWorker>()
-            .build()
-        WorkManager.getInstance(getApplication()).enqueueUniqueWork(
-            "SmartSearchIndexWorker",
-            ExistingWorkPolicy.KEEP,
-            request
-        )
+        viewModelScope.launch(Dispatchers.IO) {
+            if (settingsRepository.useSystemIntelligenceFlow.first() && _siStatus.value.isConnected) {
+                return@launch
+            }
+            val request = OneTimeWorkRequestBuilder<com.inferno.gallery.workers.SmartSearchIndexWorker>()
+                .build()
+            WorkManager.getInstance(getApplication()).enqueueUniqueWork(
+                "SmartSearchIndexWorker",
+                ExistingWorkPolicy.KEEP,
+                request
+            )
+        }
     }
 
     private val modelDownloadWorkFlow = WorkManager.getInstance(getApplication())
@@ -3681,6 +3806,22 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             galleryExcluded = currentExcluded,
             respectGalleryExcluded = aiConfig.respectGalleryExcluded
         )
+        val useSi = settingsRepository.useSystemIntelligenceFlow.first()
+        val siConnected = if (useSi) {
+            if (!siStatusProbed) {
+                refreshSystemIntelligenceStatusInternal().isConnected
+            } else {
+                _siStatus.value.isConnected
+            }
+        } else {
+            false
+        }
+        val siTypeFilter = when (filters.mediaType) {
+            com.inferno.gallery.data.SearchMediaTypeFilter.PHOTOS -> SystemIntelligenceClient.TYPE_PHOTO
+            com.inferno.gallery.data.SearchMediaTypeFilter.VIDEOS -> SystemIntelligenceClient.TYPE_VIDEO
+            else -> null
+        }
+
         try {
             kotlinx.coroutines.coroutineScope {
                     val ftsDeferred = async(Dispatchers.IO) {
@@ -3730,96 +3871,143 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                         }
                     }
 
-                    val smartDeferred = async(Dispatchers.Default) {
-                        try {
-                            val cleanQuery = query.trim()
-                            val smartSearchEnabled = settingsRepository.smartSearchAutoIndexFlow.first()
-                            if (!smartSearchEnabled) return@async emptyList()
-                            val searchEngine = com.inferno.gallery.data.ai.SmartSearchEngine.getInstance(getApplication())
-
-                            if (cleanQuery.length >= 2) {
-                                var searchedCount = 0
-                                val scoringResult = run {
-                                    if (!searchEngine.isModelDownloaded()) return@async emptyList()
-                                    val allEmbeddings = database.embeddingDao().getAllEmbeddings()
-                                    if (allEmbeddings.isEmpty()) return@async emptyList()
-                                    searchedCount = allEmbeddings.size
-                                    searchEngine.loadTextModel()
-                                    val queryVector = searchEngine.encodeText(cleanQuery)
-                                    val scored = allEmbeddings.map { record ->
-                                        record.mediaId to searchEngine.dotProduct(queryVector, record.embedding)
-                                    }
-                                    com.inferno.gallery.data.ai.SemanticSearchScorer.filterMatches(
-                                        scored = scored,
+                    val siDeferred: kotlinx.coroutines.Deferred<Pair<List<GalleryItem>, List<GalleryItem>>>? =
+                        if (siConnected && query.trim().length >= 2) {
+                            async<Pair<List<GalleryItem>, List<GalleryItem>>>(Dispatchers.IO) {
+                                try {
+                                    val cleanQuery = query.trim()
+                                    val hits = siClient.searchMedia(
                                         query = cleanQuery,
-                                        profile = com.inferno.gallery.data.ai.SearchScorerProfile.CLIP
+                                        typeFilter = siTypeFilter,
+                                        semantic = true,
+                                        limit = 100
                                     )
+                                    resolveSiHitsToGalleryItems(
+                                        hits = hits,
+                                        cleanQuery = cleanQuery,
+                                        excludedBuckets = currentExcluded
+                                    )
+                                } catch (e: Exception) {
+                                    if (e is CancellationException) throw e
+                                    android.util.Log.e("GalleryViewModel", "System Intelligence search failed: ${e.message}")
+                                    Pair(emptyList(), emptyList())
                                 }
-                                android.util.Log.i(
-                                    "GalleryViewModel",
-                                    "Smart search '$cleanQuery': total=$searchedCount, top=${scoringResult.topScore}, median=${scoringResult.baselineMedian}, threshold=${scoringResult.threshold}, matches=${scoringResult.matches.size}"
-                                )
+                            }
+                        } else {
+                            null
+                        }
 
-                                val matched = scoringResult.matches
-                                if (matched.isNotEmpty()) {
-                                    val matchMap = matched.associateBy { it.mediaId }
-                                    val matchedIds = matched.map { it.mediaId }
-                                    withContext(Dispatchers.IO) {
-                                        val entitiesMap = database.mediaDao().getMediaByIdsListChunked(matchedIds).associateBy { it.id }
-                                        val orderedEntities = matchedIds.mapNotNull { entitiesMap[it] }
-                                            .filter {
-                                                !currentExcluded.contains(it.bucketName) &&
-                                                    aiConfig.isBucketEligible(
-                                                        com.inferno.gallery.data.ai.AiIndexingFeature.SMART_SEARCH,
-                                                        it.bucketName,
-                                                        currentExcluded
+                    val smartDeferred: kotlinx.coroutines.Deferred<List<GalleryItem>>? =
+                        if (siDeferred == null) {
+                            async<List<GalleryItem>>(Dispatchers.Default) {
+                            try {
+                                val cleanQuery = query.trim()
+                                val smartSearchEnabled = settingsRepository.smartSearchAutoIndexFlow.first()
+                                if (!smartSearchEnabled) return@async emptyList()
+                                val searchEngine = com.inferno.gallery.data.ai.SmartSearchEngine.getInstance(getApplication())
+
+                                if (cleanQuery.length >= 2) {
+                                    var searchedCount = 0
+                                    val scoringResult = run {
+                                        if (!searchEngine.isModelDownloaded()) return@async emptyList()
+                                        val allEmbeddings = database.embeddingDao().getAllEmbeddings()
+                                        if (allEmbeddings.isEmpty()) return@async emptyList()
+                                        searchedCount = allEmbeddings.size
+                                        searchEngine.loadTextModel()
+                                        val queryVector = searchEngine.encodeText(cleanQuery)
+                                        val scored = allEmbeddings.map { record ->
+                                            record.mediaId to searchEngine.dotProduct(queryVector, record.embedding)
+                                        }
+                                        com.inferno.gallery.data.ai.SemanticSearchScorer.filterMatches(
+                                            scored = scored,
+                                            query = cleanQuery,
+                                            profile = com.inferno.gallery.data.ai.SearchScorerProfile.CLIP
+                                        )
+                                    }
+                                    android.util.Log.i(
+                                        "GalleryViewModel",
+                                        "Smart search '$cleanQuery': total=$searchedCount, top=${scoringResult.topScore}, median=${scoringResult.baselineMedian}, threshold=${scoringResult.threshold}, matches=${scoringResult.matches.size}"
+                                    )
+
+                                    val matched = scoringResult.matches
+                                    if (matched.isNotEmpty()) {
+                                        val matchMap = matched.associateBy { it.mediaId }
+                                        val matchedIds = matched.map { it.mediaId }
+                                        withContext(Dispatchers.IO) {
+                                            val entitiesMap = database.mediaDao().getMediaByIdsListChunked(matchedIds).associateBy { it.id }
+                                            val orderedEntities = matchedIds.mapNotNull { entitiesMap[it] }
+                                                .filter {
+                                                    !currentExcluded.contains(it.bucketName) &&
+                                                        aiConfig.isBucketEligible(
+                                                            com.inferno.gallery.data.ai.AiIndexingFeature.SMART_SEARCH,
+                                                            it.bucketName,
+                                                            currentExcluded
+                                                        )
+                                                }
+
+                                            orderedEntities.map { entity ->
+                                                val uri = Uri.parse(entity.uriString)
+                                                val (exists, resolved) = resolveItemFields(uri, entity.filePath, entity.bucketName)
+                                                val scoredMatch = matchMap[entity.id]
+                                                val snippet = scoredMatch?.let {
+                                                    getApplication<Application>().getString(
+                                                        R.string.semantic_confidence_match,
+                                                        it.confidencePercent
                                                     )
-                                            }
-
-                                        orderedEntities.map { entity ->
-                                            val uri = Uri.parse(entity.uriString)
-                                            val (exists, resolved) = resolveItemFields(uri, entity.filePath, entity.bucketName)
-                                            val scoredMatch = matchMap[entity.id]
-                                            val snippet = scoredMatch?.let {
-                                                getApplication<Application>().getString(
-                                                    R.string.semantic_confidence_match,
-                                                    it.confidencePercent
+                                                }
+                                                GalleryItem(
+                                                    id = entity.id.toString(),
+                                                    uri = uri,
+                                                    bucketName = entity.bucketName,
+                                                    dateAdded = entity.dateAdded,
+                                                    size = entity.size,
+                                                    name = entity.name,
+                                                    dateModified = entity.dateModified,
+                                                    path = entity.filePath,
+                                                    isVideo = entity.isVideo,
+                                                    durationMs = entity.durationMs,
+                                                    searchScore = scoredMatch?.score,
+                                                    localExists = exists,
+                                                    resolvedUri = resolved,
+                                                    matchType = "SEMANTIC",
+                                                    matchSnippet = snippet
                                                 )
                                             }
-                                            GalleryItem(
-                                                id = entity.id.toString(),
-                                                uri = uri,
-                                                bucketName = entity.bucketName,
-                                                dateAdded = entity.dateAdded,
-                                                size = entity.size,
-                                                name = entity.name,
-                                                dateModified = entity.dateModified,
-                                                path = entity.filePath,
-                                                isVideo = entity.isVideo,
-                                                durationMs = entity.durationMs,
-                                                searchScore = scoredMatch?.score,
-                                                localExists = exists,
-                                                resolvedUri = resolved,
-                                                matchType = "SEMANTIC",
-                                                matchSnippet = snippet
-                                            )
                                         }
+                                    } else {
+                                        emptyList()
                                     }
                                 } else {
                                     emptyList()
                                 }
-                            } else {
+                            } catch (e: Exception) {
+                                if (e is CancellationException) throw e
+                                android.util.Log.e("GalleryViewModel", "Smart search failed: ${e.message}")
                                 emptyList()
                             }
-                        } catch (e: Exception) {
-                            if (e is CancellationException) throw e
-                            android.util.Log.e("GalleryViewModel", "Smart search failed: ${e.message}")
-                            emptyList()
                         }
+                    } else {
+                        null
                     }
 
                     val ftsResults = ftsDeferred.await().distinctBy { it.id }.toMutableList()
-                    val smartResults = smartDeferred.await().distinctBy { it.id }
+                    val siPair = siDeferred?.await()
+                    val siOcrResults = siPair?.first.orEmpty()
+                    val siSemanticResults = siPair?.second.orEmpty()
+
+                    // Merge SI OCR hits directly into FTS/direct matches when not already matched locally
+                    val existingFtsIds = ftsResults.mapTo(HashSet()) { it.id }
+                    for (siOcrItem in siOcrResults) {
+                        if (existingFtsIds.add(siOcrItem.id)) {
+                            ftsResults.add(siOcrItem)
+                        }
+                    }
+
+                    val smartResults = if (siDeferred != null) {
+                        siSemanticResults.distinctBy { it.id }
+                    } else {
+                        smartDeferred?.await().orEmpty().distinctBy { it.id }
+                    }
                     val ftsIds = ftsResults.map { it.id }.toSet()
                     val unclassifiedSmart = smartResults.filterNot { it.id in ftsIds }
                     val smartScoreMap = smartResults.associate { it.id to (it.searchScore ?: 0f) }
@@ -3932,6 +4120,100 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     _isSearching.value = false
                 }
             }
+    }
+
+    /**
+     * Resolves System Intelligence [SiMediaHit] rows to local Room [GalleryItem] instances,
+     * splitting direct OCR hits (`SI_OCR`) from semantic/hybrid hits (`SI_SEMANTIC`, `SI_HYBRID`)
+     * while preserving scores, snippets, and folder exclusions.
+     */
+    private suspend fun resolveSiHitsToGalleryItems(
+        hits: List<SiMediaHit>,
+        cleanQuery: String,
+        excludedBuckets: Set<String>
+    ): Pair<List<GalleryItem>, List<GalleryItem>> {
+        if (hits.isEmpty()) return Pair(emptyList(), emptyList())
+
+        val mediaDao = database.mediaDao()
+        val vaultUris = database.vaultDao().getAllOriginalUris().toHashSet()
+        val vaultPaths = database.vaultDao().getAllOriginalPaths().toHashSet()
+        val mediaIds = hits.mapNotNull { it.mediaStoreId }.distinct()
+        val entitiesById = if (mediaIds.isNotEmpty()) {
+            mediaDao.getMediaByIdsListChunked(mediaIds).associateBy { it.id }
+        } else {
+            emptyMap()
+        }
+
+        val queryTokens = cleanQuery.split(Regex("[\\s_\\-\\.]+")).filter { it.isNotBlank() }
+        val ocrHits = mutableListOf<GalleryItem>()
+        val semanticHits = mutableListOf<GalleryItem>()
+        val seenIds = HashSet<Long>(hits.size)
+
+        for (hit in hits) {
+            val entity = hit.mediaStoreId?.let { entitiesById[it] }
+                ?: hit.uri.takeIf { it.isNotBlank() }?.let { mediaDao.getMediaByUri(it) }
+                ?: hit.path.takeIf { it.isNotBlank() }?.let { mediaDao.getMediaByPath(it) }
+                ?: continue
+
+            if (entity.bucketName == "Trash" ||
+                excludedBuckets.contains(entity.bucketName) ||
+                entity.uriString in vaultUris ||
+                entity.filePath in vaultPaths
+            ) continue
+            if (!seenIds.add(entity.id)) continue
+
+            val uri = Uri.parse(entity.uriString)
+            val (exists, resolved) = resolveItemFields(uri, entity.filePath, entity.bucketName)
+
+            val body = hit.bodyText.trim()
+            val matchesOcr = body.isNotEmpty() && (
+                body.contains(cleanQuery, ignoreCase = true) ||
+                    (queryTokens.size > 1 && queryTokens.all { token -> body.contains(token, ignoreCase = true) })
+                )
+
+            val matchType = when {
+                matchesOcr -> "SI_OCR"
+                hit.matchSource.equals("hybrid", ignoreCase = true) -> "SI_HYBRID"
+                else -> "SI_SEMANTIC"
+            }
+
+            val confidencePct = (hit.score.coerceIn(0.0, 1.0) * 100.0).toInt().coerceIn(1, 99)
+            val snippet = when (matchType) {
+                "SI_OCR" -> DatabaseProvider.extractOcrSnippet(body, cleanQuery)
+                else -> hit.displaySnippet.ifBlank {
+                    getApplication<Application>().getString(
+                        R.string.semantic_confidence_match,
+                        confidencePct
+                    )
+                }
+            }
+
+            val item = GalleryItem(
+                id = entity.id.toString(),
+                uri = uri,
+                bucketName = entity.bucketName,
+                dateAdded = entity.dateAdded,
+                size = entity.size,
+                name = entity.name,
+                dateModified = entity.dateModified,
+                path = entity.filePath,
+                isVideo = entity.isVideo,
+                durationMs = entity.durationMs,
+                searchScore = hit.score.toFloat(),
+                localExists = exists,
+                resolvedUri = resolved,
+                matchType = matchType,
+                matchSnippet = snippet
+            )
+
+            if (matchType == "SI_OCR") {
+                ocrHits.add(item)
+            } else {
+                semanticHits.add(item)
+            }
+        }
+
+        return Pair(ocrHits, semanticHits)
     }
 
 
@@ -4919,7 +5201,10 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
 
     fun startOcrIndexing() {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (settingsRepository.useSystemIntelligenceFlow.first() && _siStatus.value.isConnected) {
+                return@launch
+            }
             val request = OneTimeWorkRequestBuilder<com.inferno.gallery.workers.OcrIndexWorker>()
                 .setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .build()

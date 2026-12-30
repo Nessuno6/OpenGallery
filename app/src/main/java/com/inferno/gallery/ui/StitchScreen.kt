@@ -96,6 +96,15 @@ import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import com.inferno.gallery.R
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiCardGroup
+import com.inferno.gallery.ui.oneui.OneUiDimens
+import com.inferno.gallery.ui.oneui.OneUiGray
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.OneUiListRow
+import com.inferno.gallery.ui.oneui.OneUiShapes
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.recoilClickable
 import com.inferno.gallery.data.db.DatabaseProvider
 import com.inferno.gallery.ui.editor.components.EditorRulerSlider
 import com.inferno.gallery.ui.theme.MotionTokens
@@ -1082,7 +1091,7 @@ fun StitchScreen(
                             StitchStudioTab.BACKDROP -> {
                                 val bgOptions = listOf(
                                     StitchBackground.Solid(Color.Black, "Black"),
-                                    StitchBackground.Solid(Color.White, "White"),
+                                    StitchBackground.Solid(Color.White, "White"), // ONEUI-OK: exported canvas swatch
                                     StitchBackground.Solid(Color(0xFFF6F2EA), "Paper"),
                                     StitchBackground.Solid(Color(0xFF101113), "Cinema"),
                                     StitchBackground.Pattern(Color(0xFFF7F3EB), Color(0x28000000), false, "Dots"),
@@ -1585,8 +1594,8 @@ private fun StitchPreview(
                     mod.height(maxHeight).wrapContentWidth(unbounded = true)
                 }
             }
-            .shadow(elevation = 8.dp, shape = RoundedCornerShape(6.dp))
-            .clip(RoundedCornerShape(6.dp))
+            .shadow(elevation = 8.dp, shape = OneUiShapes.Mini)
+            .clip(OneUiShapes.Mini)
             .onSizeChanged {
                 if (it.width > 0) contentWidthPx = it.width.toFloat()
                 if (it.height > 0) contentHeightPx = it.height.toFloat()
@@ -1701,7 +1710,7 @@ private fun StitchPreviewClipCard(
             if (isElevated || isPolaroid) {
                 Modifier
                     .shadow(if (isElevated) 8.dp else 4.dp, shape, clip = false)
-                    .background(Color.White, shape)
+                    .background(Color.White, shape) // ONEUI-OK: exported Polaroid/card frame
                     .padding(
                         start = borderWidthDp.coerceAtLeast(if (isPolaroid) 4f else 0f).dp,
                         top = borderWidthDp.coerceAtLeast(if (isPolaroid) 4f else 0f).dp,
@@ -1715,7 +1724,7 @@ private fun StitchPreviewClipCard(
         .clip(shape)
         .then(
             if (!isPolaroid && !isElevated && borderWidthDp > 0.2f) {
-                Modifier.border(borderWidthDp.dp, Color.White, shape)
+                Modifier.border(borderWidthDp.dp, Color.White, shape) // ONEUI-OK: exported photo frame border
             } else Modifier
         )
         .border(
@@ -1833,8 +1842,8 @@ private fun StitchBackdropCanvas(
                 val rightX = w - edgeMargin - holeThick
                 var y = 10.dp.toPx()
                 while (y + holeLen < h - 6.dp.toPx()) {
-                    drawRoundRect(Color.White.copy(alpha = 0.82f), Offset(leftX, y), Size(holeThick, holeLen), CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx()))
-                    drawRoundRect(Color.White.copy(alpha = 0.82f), Offset(rightX, y), Size(holeThick, holeLen), CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx()))
+                    drawRoundRect(OneUiGray.G01.copy(alpha = 0.82f), Offset(leftX, y), Size(holeThick, holeLen), CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx()))
+                    drawRoundRect(OneUiGray.G01.copy(alpha = 0.82f), Offset(rightX, y), Size(holeThick, holeLen), CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx()))
                     y += step
                 }
             } else {
@@ -1843,8 +1852,8 @@ private fun StitchBackdropCanvas(
                 val botY = h - edgeMargin - holeThick
                 var x = 10.dp.toPx()
                 while (x + holeLen < w - 6.dp.toPx()) {
-                    drawRoundRect(Color.White.copy(alpha = 0.82f), Offset(x, topY), Size(holeLen, holeThick), CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx()))
-                    drawRoundRect(Color.White.copy(alpha = 0.82f), Offset(x, botY), Size(holeLen, holeThick), CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx()))
+                    drawRoundRect(OneUiGray.G01.copy(alpha = 0.82f), Offset(x, topY), Size(holeLen, holeThick), CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx()))
+                    drawRoundRect(OneUiGray.G01.copy(alpha = 0.82f), Offset(x, botY), Size(holeLen, holeThick), CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx()))
                     x += step
                 }
             }
@@ -1955,12 +1964,12 @@ private fun ReorderableThumbnailStrip(
                         shadowElevation = liftElevation.toPx()
                     }
                     .zIndex(if (isDragging) 10f else 0f)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clip(OneUiShapes.Thumb)
+                    .background(OneUi.colors.surfaceContainer)
                     .border(
                         width = if (isDragging || isSelected) 2.5.dp else 0.dp,
-                        color = if (isDragging || isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                        shape = RoundedCornerShape(14.dp)
+                        color = if (isDragging || isSelected) OneUi.colors.accent else Color.Transparent,
+                        shape = OneUiShapes.Thumb
                     )
                     .clickable(enabled = !isDragging) { onSelect(index) }
                     .pointerInput(index, items.size) {
@@ -2052,13 +2061,13 @@ private fun ReorderableThumbnailStrip(
         }
 
         Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.primary,
+            shape = OneUiShapes.Thumb,
+            color = OneUi.colors.surfaceContainer,
+            contentColor = OneUi.colors.accent,
             modifier = Modifier
                 .size(72.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .clickable {
+                .clip(OneUiShapes.Thumb)
+                .recoilClickable(RecoilKind.Card, OneUiShapes.Thumb) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onAddMore()
                 }
@@ -2154,62 +2163,84 @@ private fun SaveOptionsSheet(
     onSave: (format: String) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val c = OneUi.colors
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        shape = ShapeEdgeTop,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+        containerColor = c.background,
+        tonalElevation = 0.dp,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 32.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(c.onSurfaceVariant.copy(alpha = 0.35f))
+                )
+            }
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 36.dp),
+                .navigationBarsPadding()
+                .padding(horizontal = OneUiDimens.PageMargin)
+                .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = stringResource(R.string.stitch_export_sheet_title),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = stringResource(R.string.stitch_export_sheet_sub),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 4.dp)
-            )
+            Column(modifier = Modifier.padding(horizontal = 10.dp)) {
+                Text(
+                    text = stringResource(R.string.stitch_export_sheet_title),
+                    style = OneUi.type.subpageTitle,
+                    color = c.onSurface
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = stringResource(R.string.stitch_export_sheet_sub),
+                    style = OneUi.type.listSecondary,
+                    color = c.onSurfaceVariant
+                )
+            }
 
-            SaveFormatCard(
-                label = "JPEG",
-                description = stringResource(R.string.stitch_export_jpg_desc),
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onSave("JPEG")
-                }
-            )
-            SaveFormatCard(
-                label = "PNG",
-                description = stringResource(R.string.stitch_export_png_desc),
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onSave("PNG")
-                }
-            )
-            SaveFormatCard(
-                label = "PDF",
-                description = stringResource(R.string.stitch_export_pdf_desc),
-                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onSave("PDF")
-                }
-            )
+            OneUiCardGroup {
+                OneUiListRow(
+                    title = "JPEG",
+                    summary = stringResource(R.string.stitch_export_jpg_desc),
+                    leadingIcon = OneUiIcons.painter(OneUiIcons.Download),
+                    leadingCircleColor = c.accent,
+                    showDivider = true,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onSave("JPEG")
+                    }
+                )
+                OneUiListRow(
+                    title = "PNG",
+                    summary = stringResource(R.string.stitch_export_png_desc),
+                    leadingIcon = OneUiIcons.painter(OneUiIcons.Download),
+                    leadingCircleColor = c.positive,
+                    showDivider = true,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onSave("PNG")
+                    }
+                )
+                OneUiListRow(
+                    title = "PDF",
+                    summary = stringResource(R.string.stitch_export_pdf_desc),
+                    leadingIcon = OneUiIcons.painter(OneUiIcons.Download),
+                    leadingCircleColor = c.warning,
+                    showDivider = false,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onSave("PDF")
+                    }
+                )
+            }
         }
     }
 }

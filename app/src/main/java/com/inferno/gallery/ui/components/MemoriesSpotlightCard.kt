@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -31,12 +32,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -56,7 +53,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,23 +67,21 @@ import coil3.request.crossfade
 import com.inferno.gallery.R
 import com.inferno.gallery.data.MemoriesCarouselStyle
 import com.inferno.gallery.data.MemoryDayGroup
-import com.inferno.gallery.ui.theme.MotionTokens
-import com.inferno.gallery.ui.theme.ShapeFull
-import com.inferno.gallery.ui.theme.SpacingTokens
-import com.inferno.gallery.ui.utils.pressScale
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiDimens
+import com.inferno.gallery.ui.oneui.OneUiDuration
+import com.inferno.gallery.ui.oneui.OneUiEasing
+import com.inferno.gallery.ui.oneui.OneUiGray
+import com.inferno.gallery.ui.oneui.OneUiShapes
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.recoilClickable
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * Material 3 Memories Spotlight supporting two clean layout styles:
- * 1. STORIES: Tall Google Photos–style portrait story cards (~2 full cards + peek) in a snapped LazyRow with section indicator pills.
- * 2. SPOTLIGHT: Wide hero card (~80% width, 196.dp height) with adjacent memories peeking in and section indicator pills.
- *
- * Design Refinements:
- * - No heavy solid blocks covering the photos.
- * - Clean typography directly over a soft bottom gradient scrim.
- * - Zero artificial outlines or drop shadows (shadowElevation = 0.dp, tonalElevation = 0.dp).
- * - Smooth collapse/restore animation into ambient timeline banner.
+ * One UI 9 Memories / Stories Spotlight supporting two clean styles:
+ * 1. STORIES: 2-up rounded 26dp portrait story cards in a snapped LazyRow with capsule page indicators.
+ * 2. SPOTLIGHT: Large 26dp hero card with adjacent memories peeking and capsule page indicators.
  */
 
 internal fun computeStoryCardWidthDp(screenWidthDp: Float): Float {
@@ -126,7 +120,7 @@ internal fun computeStoriesIndicatorIndex(
     val ratio = (currentScrollPx.toFloat() / maxScrollPx.toFloat()).coerceIn(0f, 1f)
     return (ratio * (totalItems - 1)).roundToInt().coerceIn(0, totalItems - 1)
 }
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
+
 @Composable
 fun MemoriesSpotlightCard(
     memoryGroups: List<MemoryDayGroup>,
@@ -139,41 +133,38 @@ fun MemoriesSpotlightCard(
 ) {
     if (memoryGroups.isEmpty()) return
 
+    val c = OneUi.colors
     val haptic = LocalHapticFeedback.current
 
     AnimatedContent(
         targetState = isDismissed,
         transitionSpec = {
-            (fadeIn(animationSpec = MotionTokens.fastEffectsSpec()) +
-                scaleIn(animationSpec = MotionTokens.gentleSpring(), initialScale = 0.96f))
+            (fadeIn(tween(OneUiDuration.Default, easing = OneUiEasing.Default)) +
+                scaleIn(tween(OneUiDuration.Dialog, easing = OneUiEasing.Default), initialScale = 0.96f))
                 .togetherWith(
-                    fadeOut(animationSpec = MotionTokens.fastEffectsSpec()) +
-                        scaleOut(animationSpec = MotionTokens.gentleSpring(), targetScale = 0.96f)
+                    fadeOut(tween(OneUiDuration.Short)) +
+                        scaleOut(tween(OneUiDuration.Default, easing = OneUiEasing.Exit), targetScale = 0.96f)
                 ).using(
-                    SizeTransform(clip = true) { _, _ -> MotionTokens.gentleSpring<IntSize>() }
+                    SizeTransform(clip = true) { _, _ -> tween<IntSize>(OneUiDuration.Dialog, easing = OneUiEasing.Default) }
                 )
         },
-        label = "MemoriesSpotlightTransition",
+        label = "OneUiMemoriesSpotlightTransition",
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = SpacingTokens.S)
+            .padding(vertical = 8.dp)
     ) { dismissed ->
         if (!dismissed) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(SpacingTokens.S)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Section Header: Clean "Memories" typography matching timeline date headers
                 Text(
                     text = stringResource(R.string.memories_title),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = SpacingTokens.M)
+                    style = OneUi.type.toolbarTitle,
+                    color = c.onSurface,
+                    modifier = Modifier.padding(horizontal = OneUiDimens.PageMargin + 4.dp)
                 )
 
-                // Render selected style
                 when (style) {
                     MemoriesCarouselStyle.STORIES -> {
                         CompactStoryReelsContent(
@@ -190,7 +181,6 @@ fun MemoriesSpotlightCard(
                 }
             }
         } else {
-            // Ambient Collapsed Memories Banner Pill
             val firstGroup = memoryGroups.first()
             val firstTitle = localizedMemoryTitle(firstGroup)
             val bannerText = if (memoryGroups.size > 1) {
@@ -199,88 +189,67 @@ fun MemoriesSpotlightCard(
                 firstTitle
             }
 
-            Surface(
-                shape = ShapeFull,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = SpacingTokens.M)
-                    .pressScale(pressedScale = 0.98f)
-                    .clickable {
+                    .padding(horizontal = OneUiDimens.PageMargin)
+                    .clip(CircleShape)
+                    .background(c.surface)
+                    .recoilClickable(RecoilKind.Button, CircleShape) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onRestore()
                     }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = SpacingTokens.M, vertical = SpacingTokens.S),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(SpacingTokens.S),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Surface(
-                            shape = ShapeFull,
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            contentColor = MaterialTheme.colorScheme.primary,
-                            tonalElevation = 0.dp,
-                            shadowElevation = 0.dp,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_history),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            text = bannerText,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Surface(
-                        shape = ShapeFull,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp,
+                    Box(
                         modifier = Modifier
-                            .pressScale(pressedScale = 0.92f)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onRestore()
-                            }
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(c.accent.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = stringResource(R.string.action_show),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_history), // ONEUI-FALLBACK: history
+                            contentDescription = null,
+                            tint = c.accent,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
+                    Text(
+                        text = bannerText,
+                        style = OneUi.type.chip.copy(fontWeight = FontWeight.SemiBold),
+                        color = c.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(c.accent.copy(alpha = 0.14f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_show),
+                        style = OneUi.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = c.accent
+                    )
                 }
             }
         }
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 1. STYLE: Portrait Story Reels (Snapped LazyRow of tall portrait cards + centered text + indicators)
-// ─────────────────────────────────────────────────────────────────────────────
 @Composable
 private fun CompactStoryReelsContent(
     memoryGroups: List<MemoryDayGroup>,
@@ -324,12 +293,12 @@ private fun CompactStoryReelsContent(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         LazyRow(
             state = listState,
             flingBehavior = snapFlingBehavior,
-            contentPadding = PaddingValues(horizontal = SpacingTokens.M),
+            contentPadding = PaddingValues(horizontal = OneUiDimens.PageMargin),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -363,7 +332,6 @@ private fun CompactStoryReelsContent(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CompactMemoryReelCard(
     group: MemoryDayGroup,
@@ -394,10 +362,6 @@ private fun CompactMemoryReelCard(
     )
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 2. STYLE: Multi-Browse Peek Deck (Spotlight with soft atmospheric fade)
-// ─────────────────────────────────────────────────────────────────────────────
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MultiBrowsePeekContent(
     memoryGroups: List<MemoryDayGroup>,
@@ -411,16 +375,16 @@ private fun MultiBrowsePeekContent(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         HorizontalPager(
             state = pagerState,
-            pageSize = if (wideScreen) PageSize.Fixed(272.dp) else PageSize.Fill,
-            contentPadding = PaddingValues(horizontal = 24.dp),
-            pageSpacing = if (wideScreen) 14.dp else 12.dp,
+            pageSize = if (wideScreen) PageSize.Fixed(310.dp) else PageSize.Fill,
+            contentPadding = PaddingValues(horizontal = if (wideScreen) 16.dp else OneUiDimens.PageMargin),
+            pageSpacing = 10.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(208.dp)
+                .height(228.dp)
         ) { page ->
             val group = memoryGroups.getOrNull(page) ?: return@HorizontalPager
             SpotlightMemoryCard(
@@ -432,7 +396,6 @@ private fun MultiBrowsePeekContent(
             )
         }
 
-        // Tonal Indicator Dots if multi-page
         if (memoryGroups.size > 1) {
             CarouselPageIndicators(
                 count = memoryGroups.size,
@@ -454,6 +417,7 @@ private fun CarouselPageIndicators(
     onSelectIndex: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val c = OneUi.colors
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Center,
@@ -462,18 +426,18 @@ private fun CarouselPageIndicators(
         for (index in 0 until count) {
             val isSelected = activeIndex == index
             val pillWidth by animateDpAsState(
-                targetValue = if (isSelected) 18.dp else 6.dp,
-                animationSpec = MotionTokens.snappySpring(),
-                label = "carouselIndicatorWidth"
+                targetValue = if (isSelected) 16.dp else 6.dp,
+                animationSpec = tween(OneUiDuration.Default, easing = OneUiEasing.Default),
+                label = "oneUiCarouselIndicatorWidth"
             )
             val pillColor by animateColorAsState(
-                targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-                animationSpec = MotionTokens.fastEffectsSpec(),
-                label = "carouselIndicatorColor"
+                targetValue = if (isSelected) c.onSurface else c.surfaceContainerHigh,
+                animationSpec = tween(OneUiDuration.Short),
+                label = "oneUiCarouselIndicatorColor"
             )
             Box(
                 modifier = Modifier
-                    .clip(ShapeFull)
+                    .clip(CircleShape)
                     .then(
                         if (onSelectIndex != null) {
                             Modifier.clickable { onSelectIndex(index) }
@@ -484,13 +448,12 @@ private fun CarouselPageIndicators(
                     .padding(horizontal = 3.dp, vertical = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Surface(
-                    shape = ShapeFull,
-                    color = pillColor,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp,
-                    modifier = Modifier.size(width = pillWidth, height = 6.dp)
-                ) {}
+                Box(
+                    modifier = Modifier
+                        .size(width = pillWidth, height = 6.dp)
+                        .clip(CircleShape)
+                        .background(pillColor)
+                )
             }
         }
     }
@@ -530,71 +493,107 @@ private fun MemoryCardContent(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cardRadius = if (isSpotlight) 28.dp else 22.dp
+    val c = OneUi.colors
     val titleText = localizedMemoryTitle(group)
+    val dateText = localizedMemoryDate(group)
 
-    Surface(
-        shape = RoundedCornerShape(cardRadius),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
+    Box(
         modifier = modifier
-            .pressScale(pressedScale = if (isSpotlight) 0.98f else 0.96f)
-            .clip(RoundedCornerShape(cardRadius))
-            .clickable(onClick = onClick)
+            .clip(OneUiShapes.Card)
+            .background(c.surfaceContainer)
+            .recoilClickable(RecoilKind.Card, OneUiShapes.Card, onClick = onClick)
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            AsyncImage(
-                model = imageRequest,
-                contentDescription = group.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            // Soft bottom fade keeping top half completely unobstructed
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (isSpotlight) 104.dp else 96.dp)
-                    .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to Color.Transparent,
-                            0.45f to Color.Black.copy(alpha = 0.14f),
-                            1.0f to Color.Black.copy(alpha = if (isSpotlight) 0.56f else 0.52f)
-                        )
+        AsyncImage(
+            model = imageRequest,
+            contentDescription = group.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Subtle dark gradient scrim at bottom for high-contrast crisp typography
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (isSpotlight) 118.dp else 100.dp)
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.45f to Color.Black.copy(alpha = 0.22f),
+                        1.0f to Color.Black.copy(alpha = 0.72f)
                     )
-            )
+                )
+        )
+
+        if (isSpotlight) {
+            // Item count translucent capsule pill bottom-end
+            if (group.items.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(14.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = "${group.items.size}",
+                        style = OneUi.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = OneUiGray.G01
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 18.dp, end = 64.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = titleText,
+                    style = OneUi.type.subpageTitle.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
+                    color = OneUiGray.G01,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (dateText.isNotBlank()) {
+                    Text(
+                        text = dateText,
+                        style = OneUi.type.listSecondary,
+                        color = OneUiGray.G01.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        } else {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
-                    .padding(horizontal = if (isSpotlight) 18.dp else 10.dp, vertical = if (isSpotlight) 15.dp else 12.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     text = titleText,
-                    style = if (isSpotlight) {
-                        MaterialTheme.typography.titleLarge.copy(
-                            fontFamily = FontFamily.Serif,
-                            fontSize = 21.sp,
-                            lineHeight = 24.sp,
-                            fontWeight = FontWeight.Light,
-                            letterSpacing = (-0.4).sp
-                        )
-                    } else {
-                        MaterialTheme.typography.titleSmall.copy(
-                            fontSize = 13.5.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = (-0.1).sp
-                        )
-                    },
-                    color = Color.White,
+                    style = OneUi.type.body.copy(fontWeight = FontWeight.SemiBold),
+                    color = OneUiGray.G01,
                     textAlign = TextAlign.Center,
-                    maxLines = if (isSpotlight) 1 else 2,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (dateText.isNotBlank()) {
+                    Text(
+                        text = dateText,
+                        style = OneUi.type.caption,
+                        color = OneUiGray.G01.copy(alpha = 0.82f),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

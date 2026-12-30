@@ -1,6 +1,7 @@
+// Samsung One UI 9 Video Controls bottom sheet (28dp sheet, 26dp flat card groups, OneUiSwitch, OneUiChip).
 package com.inferno.gallery.ui.components
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,40 +13,37 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.media3.ui.AspectRatioFrameLayout
 import com.inferno.gallery.R
-import com.inferno.gallery.ui.theme.IconSizeTokens
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiCardGroup
+import com.inferno.gallery.ui.oneui.OneUiDimens
+import com.inferno.gallery.ui.oneui.OneUiGray
+import com.inferno.gallery.ui.oneui.OneUiSwitch
+import com.inferno.gallery.ui.oneui.OneUiTextButton
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.recoilClickable
 import com.inferno.gallery.ui.theme.ShapeEdgeTop
-import com.inferno.gallery.ui.theme.ShapeFull
-import com.inferno.gallery.ui.theme.SpacingTokens
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -60,386 +58,273 @@ fun VideoControlsBottomSheet(
     resizeMode: Int,
     onResizeModeChange: (Int) -> Unit,
     onReset: (() -> Unit)? = null,
-    onDismissRequest: () -> Unit
+    onDismissRequest: () -> Unit,
 ) {
+    val c = OneUi.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
     val speedOptions = listOf(0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
     val rotationOptions = listOf(0, 90, 180, 270)
-
-    val topCardShape: Shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
-    val bottomCardShape: Shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = c.background,
         shape = ShapeEdgeTop,
         tonalElevation = 0.dp,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(vertical = 12.dp)
+                    .size(width = 32.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(c.onSurfaceVariant.copy(alpha = 0.35f), CircleShape)
+            )
+        },
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .wrapContentHeight()
-                .navigationBarsPadding()
-                .padding(horizontal = SpacingTokens.L)
-                .padding(bottom = SpacingTokens.L),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .navigationBarsPadding(),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            // Header
-            Row(
+            Column(
                 modifier = Modifier
+                    .widthIn(max = 640.dp)
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .wrapContentHeight()
+                    .padding(horizontal = OneUiDimens.PageMargin)
+                    .padding(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // Header
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(SpacingTokens.S)
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_tune),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(IconSizeTokens.M)
-                    )
                     Text(
                         text = stringResource(R.string.video_controls_title),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
+                        style = OneUi.type.toolbarTitle,
+                        color = c.onSurface,
                     )
-                }
-                if (onReset != null) {
-                    TextButton(onClick = onReset) {
-                        Text(
+                    if (onReset != null) {
+                        OneUiTextButton(
                             text = stringResource(R.string.video_controls_reset),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                            onClick = onReset,
                         )
                     }
                 }
-            }
 
-            // ── Group 1: Playback (Speed + Loop) ──────────────────────────────────────
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Surface(
-                    shape = topCardShape,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                // Group 1: Playback (Speed + Loop)
+                OneUiCardGroup {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(SpacingTokens.S)
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_speed),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(IconSizeTokens.S)
-                                )
-                                Text(
-                                    text = stringResource(R.string.video_playback_speed),
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            Surface(
-                                shape = ShapeFull,
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            ) {
-                                Text(
-                                    text = if (playbackSpeed == 1.0f) stringResource(R.string.video_speed_normal) else "${playbackSpeed}×",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                                )
-                            }
+                            Text(
+                                text = stringResource(R.string.video_playback_speed),
+                                style = OneUi.type.listPrimary,
+                                color = c.onSurface,
+                            )
+                            Text(
+                                text = if (playbackSpeed == 1.0f) stringResource(R.string.video_speed_normal) else "${playbackSpeed}×",
+                                style = OneUi.type.listSecondary.copy(fontWeight = FontWeight.SemiBold),
+                                color = c.accent,
+                            )
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
 
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(SpacingTokens.XS)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             speedOptions.forEach { speed ->
-                                val isSelected = kotlin.math.abs(speed - playbackSpeed) < 0.01f
+                                val isSelected = abs(speed - playbackSpeed) < 0.01f
                                 val label = if (speed == 1.0f) "1.0×" else "${speed}×"
-                                Surface(
-                                    shape = ShapeFull,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier
-                                        .clip(ShapeFull)
-                                        .clickable { onPlaybackSpeedChange(speed) }
-                                ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            fontSize = 12.sp
-                                        ),
-                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
-                                    )
-                                }
+                                OneUiControlPill(
+                                    label = label,
+                                    selected = isSelected,
+                                    onClick = { onPlaybackSpeedChange(speed) },
+                                )
                             }
                         }
                     }
-                }
 
-                Surface(
-                    shape = bottomCardShape,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(bottomCardShape)
-                        .clickable { onLoopingChange(!isLooping) }
-                ) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        thickness = 0.5.dp,
+                        color = c.divider,
+                    )
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .recoilClickable(RecoilKind.List, RectangleShape) { onLoopingChange(!isLooping) }
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(SpacingTokens.S),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_repeat),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(IconSizeTokens.S)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.video_loop_playback),
+                                style = OneUi.type.listPrimary,
+                                color = c.onSurface,
                             )
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.video_loop_playback),
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = stringResource(R.string.video_loop_playback_sub),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            Text(
+                                text = stringResource(R.string.video_loop_playback_sub),
+                                style = OneUi.type.listSecondary,
+                                color = c.onSurfaceVariant,
+                            )
                         }
-
-                        Switch(
+                        Spacer(Modifier.size(12.dp))
+                        OneUiSwitch(
                             checked = isLooping,
                             onCheckedChange = onLoopingChange,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                                checkedTrackColor = MaterialTheme.colorScheme.primary,
-                                uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                            )
                         )
                     }
                 }
-            }
 
-            // ── Group 2: Display & Framing (Rotation + Scale Mode) ───────────────────
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Surface(
-                    shape = topCardShape,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                // Group 2: Display & Framing (Rotation + Aspect Mode)
+                OneUiCardGroup {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(SpacingTokens.S)
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_thin_rotate_right),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(IconSizeTokens.S)
-                                )
-                                Text(
-                                    text = stringResource(R.string.video_rotation_label),
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            Surface(
-                                shape = ShapeFull,
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            ) {
-                                Text(
-                                    text = "${rotationDegrees}°",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                                )
-                            }
+                            Text(
+                                text = stringResource(R.string.video_rotation_label),
+                                style = OneUi.type.listPrimary,
+                                color = c.onSurface,
+                            )
+                            Text(
+                                text = "${rotationDegrees}°",
+                                style = OneUi.type.listSecondary.copy(fontWeight = FontWeight.SemiBold),
+                                color = c.accent,
+                            )
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(SpacingTokens.XS),
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             rotationOptions.forEach { deg ->
-                                val isSelected = rotationDegrees == deg
-                                Surface(
-                                    shape = ShapeFull,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(ShapeFull)
-                                        .clickable { onRotationDegreesChange(deg) }
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(vertical = 7.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = "${deg}°",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                fontSize = 12.sp
-                                            )
-                                        )
-                                    }
-                                }
+                                OneUiControlPill(
+                                    label = "${deg}°",
+                                    selected = rotationDegrees == deg,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { onRotationDegreesChange(deg) },
+                                )
                             }
 
-                            FilledTonalIconButton(
-                                onClick = { onRotationDegreesChange((rotationDegrees + 90) % 360) },
-                                shape = CircleShape,
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    contentColor = MaterialTheme.colorScheme.onSurface
-                                ),
-                                modifier = Modifier.size(34.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(c.surfaceContainer, CircleShape)
+                                    .recoilClickable(RecoilKind.Button, CircleShape) {
+                                        onRotationDegreesChange((rotationDegrees + 90) % 360)
+                                    },
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_thin_rotate_right),
+                                    painter = painterResource(R.drawable.ic_ms_thin_rotate_right), // ONEUI-FALLBACK: rotate_right
                                     contentDescription = stringResource(R.string.cd_rotate_90),
-                                    modifier = Modifier.size(18.dp)
+                                    tint = c.onSurface,
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
                         }
                     }
-                }
 
-                Surface(
-                    shape = bottomCardShape,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        thickness = 0.5.dp,
+                        color = c.divider,
+                    )
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(SpacingTokens.S),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_aspect_ratio),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(IconSizeTokens.S)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.video_aspect_mode),
+                                style = OneUi.type.listPrimary,
+                                color = c.onSurface,
                             )
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.video_aspect_mode),
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = stringResource(
-                                        if (resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT) R.string.video_aspect_fit_sub
-                                        else R.string.video_aspect_fill_sub
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            Text(
+                                text = stringResource(
+                                    if (resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT) R.string.video_aspect_fit_sub
+                                    else R.string.video_aspect_fill_sub
+                                ),
+                                style = OneUi.type.listSecondary,
+                                color = c.onSurfaceVariant,
+                            )
                         }
 
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(SpacingTokens.XS)
-                        ) {
-                            val isFit = resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            Surface(
-                                shape = ShapeFull,
-                                color = if (isFit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                contentColor = if (isFit) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier
-                                    .clip(ShapeFull)
-                                    .clickable { onResizeModeChange(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.video_aspect_fit),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = if (isFit) FontWeight.Bold else FontWeight.Medium
-                                    ),
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                                )
-                            }
-
-                            val isZoom = resizeMode == AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                            Surface(
-                                shape = ShapeFull,
-                                color = if (isZoom) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                contentColor = if (isZoom) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier
-                                    .clip(ShapeFull)
-                                    .clickable { onResizeModeChange(AspectRatioFrameLayout.RESIZE_MODE_ZOOM) }
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.video_aspect_fill),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = if (isZoom) FontWeight.Bold else FontWeight.Medium
-                                    ),
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                                )
-                            }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OneUiControlPill(
+                                label = stringResource(R.string.video_aspect_fit),
+                                selected = resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                                onClick = { onResizeModeChange(AspectRatioFrameLayout.RESIZE_MODE_FIT) },
+                            )
+                            OneUiControlPill(
+                                label = stringResource(R.string.video_aspect_fill),
+                                selected = resizeMode == AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+                                onClick = { onResizeModeChange(AspectRatioFrameLayout.RESIZE_MODE_ZOOM) },
+                            )
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun OneUiControlPill(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val c = OneUi.colors
+    Box(
+        modifier = modifier
+            .height(34.dp)
+            .clip(CircleShape)
+            .background(if (selected) c.accent else c.surfaceContainer, CircleShape)
+            .recoilClickable(RecoilKind.Button, CircleShape, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = OneUi.type.chip.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
+            color = if (selected) OneUiGray.G01 else c.onSurface,
+            maxLines = 1,
+        )
     }
 }

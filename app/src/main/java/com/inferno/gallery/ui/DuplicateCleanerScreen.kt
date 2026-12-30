@@ -45,30 +45,35 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularWavyProgressIndicator
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiCapsuleButton
+import com.inferno.gallery.ui.oneui.OneUiCardGroup
+import com.inferno.gallery.ui.oneui.OneUiDialog
+import com.inferno.gallery.ui.oneui.OneUiDimens
+import com.inferno.gallery.ui.oneui.OneUiDuration
+import com.inferno.gallery.ui.oneui.OneUiEasing
+import com.inferno.gallery.ui.oneui.OneUiGray
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.OneUiShapes
+import com.inferno.gallery.ui.oneui.OneUiTextButton
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.oneUiGlassFallback
+import com.inferno.gallery.ui.oneui.recoilClickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -302,35 +307,26 @@ fun DuplicateCleanerScreen(
         null -> totalReclaimableAvailable
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = activeCategory?.let { stringResource(it.titleRes) }
-                                ?: stringResource(R.string.utility_clean_up),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (hasAnyFindings && displayedReclaimableBytes > 0L) {
-                            Text(
-                                text = stringResource(
-                                    R.string.cleaner_reclaimable,
-                                    Formatter.formatShortFileSize(context, displayedReclaimableBytes)
-                                ),
-                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                },
-                navigationIcon = {
-                    ExpressiveFilledIconButton(
-                        onClick = {
+    val c = OneUi.colors
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(c.background)
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // One UI 9 64dp sub-page top bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .height(OneUiDimens.ToolbarHeight)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(OneUiDimens.ActionSlot)
+                        .recoilClickable(RecoilKind.Button, CircleShape) {
                             if (activeCategory != null) {
                                 activeCategory = null
                                 selectedItemIds.clear()
@@ -338,180 +334,89 @@ fun DuplicateCleanerScreen(
                                 onNavigateBack()
                             }
                         },
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        )
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
-                            contentDescription = stringResource(R.string.cd_back),
-                            modifier = Modifier.size(IconSizeTokens.L)
-                        )
-                    }
-                },
-                actions = {
-                    val category = activeCategory
-                    if (category != null) {
-                        val hasSelection = selectedItemIds.isNotEmpty()
-                        TextButton(
-                            onClick = {
-                                if (hasSelection) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    selectedItemIds.clear()
-                                } else {
-                                    smartSelectRedundant(category)
-                                }
-                            },
-                            shape = ShapeFull,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            Text(
-                                text = when {
-                                    hasSelection -> stringResource(R.string.action_clear)
-                                    category == CleanerCategory.BLURRY -> stringResource(R.string.cleaner_select_all)
-                                    else -> stringResource(R.string.cleaner_auto_pick)
-                                },
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                                maxLines = 1
-                            )
-                        }
-                        if (scanState is DuplicateScanState.Scanning) {
-                            CircularWavyProgressIndicator(
-                                wavelength = WavyProgressTokens.CircularWavelength,
-                                waveSpeed = WavyProgressTokens.CalmWaveSpeed,
-                                modifier = Modifier
-                                    .padding(end = 12.dp)
-                                    .size(20.dp),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    } else if (scanState is DuplicateScanState.Scanning) {
-                        CircularWavyProgressIndicator(
-                            wavelength = WavyProgressTokens.CircularWavelength,
-                            waveSpeed = WavyProgressTokens.CalmWaveSpeed,
-                            modifier = Modifier
-                                .padding(horizontal = 12.dp)
-                                .size(22.dp),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    } else {
-                        ExpressiveFilledIconButton(
-                            onClick = { viewModel.scanForDuplicates() },
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                contentColor = MaterialTheme.colorScheme.onSurface
-                            )
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_refresh),
-                                contentDescription = stringResource(R.string.cd_rescan),
-                                modifier = Modifier.size(IconSizeTokens.L)
-                            )
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            )
-        },
-        bottomBar = {
-            AnimatedVisibility(
-                visible = activeCategory != null && selectedItemIds.isNotEmpty(),
-                enter = slideInVertically(tween(200)) { it } + fadeIn(tween(160)),
-                exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(140))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Surface(
-                        shape = ShapeFull,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
-                        shadowElevation = 2.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                IconButton(
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        selectedItemIds.clear()
-                                    }
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_close),
-                                        contentDescription = stringResource(R.string.cd_clear_selection),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                Column {
-                                    Text(
-                                        text = stringResource(R.string.selected_count, selectedItemIds.size),
-                                        style = MaterialTheme.typography.titleSmall.copy(
-                                            fontWeight = FontWeight.Medium,
-                                            fontFeatureSettings = "tnum"
-                                        ),
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = stringResource(
-                                            R.string.cleaner_free_size,
-                                            Formatter.formatShortFileSize(context, selectedReclaimableBytes)
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            Button(
-                                onClick = { showTrashConfirmDialog = true },
-                                shape = ShapeFull,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.error,
-                                    contentColor = MaterialTheme.colorScheme.onError
-                                ),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
-                            ) {
-                                Icon(
-                                    ImageVector.vectorResource(R.drawable.ic_ms_delete),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.dialog_move_to_trash_confirm),
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
-                                )
+                    Icon(
+                        painter = OneUiIcons.painter(OneUiIcons.Back),
+                        contentDescription = stringResource(R.string.cd_back),
+                        tint = c.onSurface,
+                        modifier = Modifier.size(OneUiDimens.IconSize)
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = activeCategory?.let { stringResource(it.titleRes) }
+                            ?: stringResource(R.string.utility_clean_up),
+                        style = OneUi.type.subpageTitle,
+                        color = c.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (hasAnyFindings && displayedReclaimableBytes > 0L) {
+                        Text(
+                            text = stringResource(
+                                R.string.cleaner_reclaimable,
+                                Formatter.formatShortFileSize(context, displayedReclaimableBytes)
+                            ),
+                            style = OneUi.type.caption.copy(fontFeatureSettings = "tnum"),
+                            color = c.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+                val category = activeCategory
+                if (category != null) {
+                    val hasSelection = selectedItemIds.isNotEmpty()
+                    OneUiTextButton(
+                        text = when {
+                            hasSelection -> stringResource(R.string.action_clear)
+                            category == CleanerCategory.BLURRY -> stringResource(R.string.cleaner_select_all)
+                            else -> stringResource(R.string.cleaner_auto_pick)
+                        },
+                        onClick = {
+                            if (hasSelection) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedItemIds.clear()
+                            } else {
+                                smartSelectRedundant(category)
                             }
                         }
+                    )
+                    if (scanState is DuplicateScanState.Scanning) {
+                        CircularProgressIndicator(
+                            modifier = Modifier
+                                .padding(end = 8.dp)
+                                .size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = c.accent
+                        )
+                    }
+                } else if (scanState is DuplicateScanState.Scanning) {
+                    CircularProgressIndicator(
+                        modifier = Modifier
+                            .padding(horizontal = 10.dp)
+                            .size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = c.accent
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(OneUiDimens.ActionSlot)
+                            .recoilClickable(RecoilKind.Button, CircleShape) { viewModel.scanForDuplicates() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = OneUiIcons.painter(OneUiIcons.Refresh),
+                            contentDescription = stringResource(R.string.cd_rescan),
+                            tint = c.onSurface,
+                            modifier = Modifier.size(OneUiDimens.IconSize)
+                        )
                     }
                 }
             }
-        },
-        modifier = modifier.fillMaxSize()
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = paddingValues.calculateTopPadding())
-        ) {
+
             // Subtle inline progress strip when rescanning over existing findings
             if (scanState is DuplicateScanState.Scanning && hasAnyFindings) {
                 val state = scanState as DuplicateScanState.Scanning
@@ -519,7 +424,7 @@ fun DuplicateCleanerScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -527,37 +432,31 @@ fun DuplicateCleanerScreen(
                     ) {
                         Text(
                             text = state.stage.ifBlank { stringResource(R.string.cleaner_stage_analyzing_lib) },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = OneUi.type.caption,
+                            color = c.onSurfaceVariant
                         )
                         if (state.total > 0) {
                             Text(
                                 text = "${state.processed}/${state.total}",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Medium,
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                color = MaterialTheme.colorScheme.primary
+                                style = OneUi.type.caption.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+                                color = c.accent
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    if (state.total > 0) {
-                        LinearWavyProgressIndicator(
-                            progress = { progress },
-                            wavelength = WavyProgressTokens.LinearWavelength,
-                            waveSpeed = WavyProgressTokens.CalmWaveSpeed,
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape)
+                            .background(c.surfaceContainer)
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
                                 .height(6.dp)
-                        )
-                    } else {
-                        LinearWavyProgressIndicator(
-                            wavelength = WavyProgressTokens.LinearWavelength,
-                            waveSpeed = WavyProgressTokens.CalmWaveSpeed,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
+                                .fillMaxWidth(if (state.total > 0) progress else 0.35f)
+                                .clip(CircleShape)
+                                .background(c.accent)
                         )
                     }
                 }
@@ -568,7 +467,7 @@ fun DuplicateCleanerScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(bottom = paddingValues.calculateBottomPadding()),
+                        .navigationBarsPadding(),
                     contentAlignment = Alignment.Center
                 ) {
                     if (scanState is DuplicateScanState.Scanning) {
@@ -576,34 +475,34 @@ fun DuplicateCleanerScreen(
                         val progress = if (state.total > 0) (state.processed.toFloat() / state.total).coerceIn(0f, 1f) else 0f
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
                             modifier = Modifier.padding(horizontal = 32.dp)
                         ) {
-                            Surface(
-                                shape = ShapeFull,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                modifier = Modifier.size(76.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .clip(CircleShape)
+                                    .background(c.surface),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    CircularWavyProgressIndicator(
-                                        wavelength = WavyProgressTokens.CircularWavelength,
-                                        waveSpeed = WavyProgressTokens.CalmWaveSpeed,
-                                        modifier = Modifier.size(68.dp),
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_cleaning_services),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(28.dp)
-                                    )
-                                }
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(64.dp),
+                                    strokeWidth = 3.dp,
+                                    color = c.accent,
+                                    trackColor = c.surfaceContainer
+                                )
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_cleaning_services), // ONEUI-FALLBACK: cleaning_services
+                                    contentDescription = null,
+                                    tint = c.accent,
+                                    modifier = Modifier.size(26.dp)
+                                )
                             }
 
                             Text(
                                 text = stringResource(R.string.cleaner_stage_scanning_lib),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurface
+                                style = OneUi.type.sectionHeader,
+                                color = c.onSurface
                             )
 
                             Text(
@@ -617,33 +516,30 @@ fun DuplicateCleanerScreen(
                                 } else {
                                     stringResource(R.string.cleaner_scanning_offline_sub)
                                 },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = OneUi.type.body,
+                                color = c.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
 
-                            if (state.total > 0) {
-                                LinearWavyProgressIndicator(
-                                    progress = { progress },
-                                    wavelength = WavyProgressTokens.LinearWavelength,
-                                    waveSpeed = WavyProgressTokens.CalmWaveSpeed,
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.72f)
+                                    .height(6.dp)
+                                    .clip(CircleShape)
+                                    .background(c.surfaceContainer)
+                            ) {
+                                Box(
                                     modifier = Modifier
-                                        .fillMaxWidth(0.72f)
-                                        .height(8.dp)
-                                )
-                            } else {
-                                LinearWavyProgressIndicator(
-                                    wavelength = WavyProgressTokens.LinearWavelength,
-                                    waveSpeed = WavyProgressTokens.CalmWaveSpeed,
-                                    modifier = Modifier
-                                        .fillMaxWidth(0.72f)
-                                        .height(8.dp)
+                                        .height(6.dp)
+                                        .fillMaxWidth(if (state.total > 0) progress else 0.35f)
+                                        .clip(CircleShape)
+                                        .background(c.accent)
                                 )
                             }
                         }
                     } else {
                         PhotonEmptyState(
-                            icon = ImageVector.vectorResource(R.drawable.ic_ms_check_circle),
+                            icon = ImageVector.vectorResource(R.drawable.ic_ms_check_circle), // ONEUI-FALLBACK: check_circle
                             title = stringResource(R.string.cleaner_empty_clean_title),
                             subtitle = stringResource(R.string.cleaner_empty_clean_sub)
                         )
@@ -654,138 +550,218 @@ fun DuplicateCleanerScreen(
                     targetState = activeCategory,
                     transitionSpec = {
                         if (targetState != null) {
-                            (slideInHorizontally(tween(220)) { it / 5 } + fadeIn(tween(180)))
-                                .togetherWith(slideOutHorizontally(tween(200)) { -it / 6 } + fadeOut(tween(140)))
+                            (slideInHorizontally(tween(OneUiDuration.Default, easing = OneUiEasing.Push)) { it / 5 } + fadeIn(tween(OneUiDuration.Short)))
+                                .togetherWith(slideOutHorizontally(tween(OneUiDuration.PopupExit, easing = OneUiEasing.Exit)) { -it / 6 } + fadeOut(tween(OneUiDuration.Short)))
                         } else {
-                            (slideInHorizontally(tween(220)) { -it / 5 } + fadeIn(tween(180)))
-                                .togetherWith(slideOutHorizontally(tween(200)) { it / 6 } + fadeOut(tween(140)))
+                            (slideInHorizontally(tween(OneUiDuration.Default, easing = OneUiEasing.Default)) { -it / 5 } + fadeIn(tween(OneUiDuration.Short)))
+                                .togetherWith(slideOutHorizontally(tween(OneUiDuration.PopupExit, easing = OneUiEasing.Exit)) { it / 6 } + fadeOut(tween(OneUiDuration.Short)))
                         }
                     },
                     modifier = Modifier.fillMaxSize(),
                     label = "cleanerCategoryContent"
                 ) { currentCategory ->
                     if (currentCategory == null) {
-                        // Category Suggestion Cards Hub (inspired by clean card-per-category layout)
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                        LazyColumn(
-                            contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = 8.dp,
-                                bottom = paddingValues.calculateBottomPadding() + 24.dp
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier
-                                .widthIn(max = com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.TabletContentMaxWidth)
-                                .fillMaxSize()
-                        ) {
-                            if (similarGroups.isNotEmpty()) {
-                                item(key = "card_similar") {
-                                    CleanupCategoryCard(
-                                        title = stringResource(R.string.cleaner_section_similar),
-                                        totalCount = similarTotalCount,
-                                        previewItems = similarPreviewItems,
-                                        reclaimableBytes = similarReclaimableBytes,
-                                        onOpen = { openCategory(CleanerCategory.SIMILAR, preselectRedundant = false) },
-                                        onCleanUpNow = { openCategory(CleanerCategory.SIMILAR, preselectRedundant = true) }
-                                    )
+                            LazyColumn(
+                                contentPadding = PaddingValues(
+                                    start = OneUiDimens.PageMargin,
+                                    end = OneUiDimens.PageMargin,
+                                    top = 8.dp,
+                                    bottom = 32.dp
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier
+                                    .widthIn(max = 640.dp)
+                                    .fillMaxSize()
+                                    .navigationBarsPadding()
+                            ) {
+                                if (similarGroups.isNotEmpty()) {
+                                    item(key = "card_similar") {
+                                        CleanupCategoryCard(
+                                            title = stringResource(R.string.cleaner_section_similar),
+                                            totalCount = similarTotalCount,
+                                            previewItems = similarPreviewItems,
+                                            reclaimableBytes = similarReclaimableBytes,
+                                            onOpen = { openCategory(CleanerCategory.SIMILAR, preselectRedundant = false) },
+                                            onCleanUpNow = { openCategory(CleanerCategory.SIMILAR, preselectRedundant = true) }
+                                        )
+                                    }
+                                }
+                                if (exactDuplicates.isNotEmpty()) {
+                                    item(key = "card_exact") {
+                                        CleanupCategoryCard(
+                                            title = stringResource(R.string.cleaner_section_exact),
+                                            totalCount = exactTotalCount,
+                                            previewItems = exactPreviewItems,
+                                            reclaimableBytes = exactReclaimableBytes,
+                                            onOpen = { openCategory(CleanerCategory.EXACT, preselectRedundant = false) },
+                                            onCleanUpNow = { openCategory(CleanerCategory.EXACT, preselectRedundant = true) }
+                                        )
+                                    }
+                                }
+                                if (blurryPhotos.isNotEmpty()) {
+                                    item(key = "card_blurry") {
+                                        CleanupCategoryCard(
+                                            title = stringResource(R.string.cleaner_section_blurry),
+                                            totalCount = blurryPhotos.size,
+                                            previewItems = blurryPreviewItems,
+                                            reclaimableBytes = blurryReclaimableBytes,
+                                            onOpen = { openCategory(CleanerCategory.BLURRY, preselectRedundant = false) },
+                                            onCleanUpNow = { openCategory(CleanerCategory.BLURRY, preselectRedundant = true) }
+                                        )
+                                    }
                                 }
                             }
-                            if (exactDuplicates.isNotEmpty()) {
-                                item(key = "card_exact") {
-                                    CleanupCategoryCard(
-                                        title = stringResource(R.string.cleaner_section_exact),
-                                        totalCount = exactTotalCount,
-                                        previewItems = exactPreviewItems,
-                                        reclaimableBytes = exactReclaimableBytes,
-                                        onOpen = { openCategory(CleanerCategory.EXACT, preselectRedundant = false) },
-                                        onCleanUpNow = { openCategory(CleanerCategory.EXACT, preselectRedundant = true) }
-                                    )
-                                }
-                            }
-                            if (blurryPhotos.isNotEmpty()) {
-                                item(key = "card_blurry") {
-                                    CleanupCategoryCard(
-                                        title = stringResource(R.string.cleaner_section_blurry),
-                                        totalCount = blurryPhotos.size,
-                                        previewItems = blurryPreviewItems,
-                                        reclaimableBytes = blurryReclaimableBytes,
-                                        onOpen = { openCategory(CleanerCategory.BLURRY, preselectRedundant = false) },
-                                        onCleanUpNow = { openCategory(CleanerCategory.BLURRY, preselectRedundant = true) }
-                                    )
-                                }
-                            }
-                        }
                         }
                     } else {
-                        // Category Detail Review List
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                        LazyColumn(
-                            contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = 8.dp,
-                                bottom = paddingValues.calculateBottomPadding() + if (selectedItemIds.isNotEmpty()) 96.dp else 24.dp
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
-                            modifier = Modifier
-                                .widthIn(max = com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.TabletContentMaxWidth)
-                                .fillMaxSize()
-                        ) {
-                            when (currentCategory) {
-                                CleanerCategory.SIMILAR -> {
-                                    items(similarGroups, key = { it.id }) { group ->
-                                        SimilarGroupSection(
-                                            group = group,
-                                            selectedItemIds = selectedItemIds,
-                                            onToggleSelection = { toggleSelection(it.id) },
-                                            onCompareClick = { focusId -> comparingGroup = group to focusId }
-                                        )
+                            LazyColumn(
+                                contentPadding = PaddingValues(
+                                    start = OneUiDimens.PageMargin,
+                                    end = OneUiDimens.PageMargin,
+                                    top = 8.dp,
+                                    bottom = if (selectedItemIds.isNotEmpty()) 112.dp else 32.dp
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                                modifier = Modifier
+                                    .widthIn(max = com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.TabletContentMaxWidth)
+                                    .fillMaxSize()
+                                    .navigationBarsPadding()
+                            ) {
+                                when (currentCategory) {
+                                    CleanerCategory.SIMILAR -> {
+                                        items(similarGroups, key = { it.id }) { group ->
+                                            SimilarGroupSection(
+                                                group = group,
+                                                selectedItemIds = selectedItemIds,
+                                                onToggleSelection = { toggleSelection(it.id) },
+                                                onCompareClick = { focusId -> comparingGroup = group to focusId }
+                                            )
+                                        }
                                     }
-                                }
-                                CleanerCategory.EXACT -> {
-                                    items(exactDuplicates, key = { it.fileHash }) { group ->
-                                        val badgeOriginalCopy = stringResource(R.string.cleaner_badge_original_copy)
-                                        val badgeExactCopy = stringResource(R.string.cleaner_badge_exact_copy)
-                                        ExactDuplicateSection(
-                                            group = group,
-                                            selectedItemIds = selectedItemIds,
-                                            onToggleSelection = { toggleSelection(it.id) },
-                                            onInspect = { item, isKeep ->
-                                                inspectingPhoto = InspectPhotoTarget(
-                                                    item = item,
-                                                    badge = if (isKeep) badgeOriginalCopy else badgeExactCopy
-                                                )
-                                            }
-                                        )
+                                    CleanerCategory.EXACT -> {
+                                        items(exactDuplicates, key = { it.fileHash }) { group ->
+                                            val badgeOriginalCopy = stringResource(R.string.cleaner_badge_original_copy)
+                                            val badgeExactCopy = stringResource(R.string.cleaner_badge_exact_copy)
+                                            ExactDuplicateSection(
+                                                group = group,
+                                                selectedItemIds = selectedItemIds,
+                                                onToggleSelection = { toggleSelection(it.id) },
+                                                onInspect = { item, isKeep ->
+                                                    inspectingPhoto = InspectPhotoTarget(
+                                                        item = item,
+                                                        badge = if (isKeep) badgeOriginalCopy else badgeExactCopy
+                                                    )
+                                                }
+                                            )
+                                        }
                                     }
-                                }
-                                CleanerCategory.BLURRY -> {
-                                    val blurryRows = blurryPhotos.chunked(3)
-                                    items(
-                                        items = blurryRows,
-                                        key = { row -> "blurry_row_${row.first().item.id}" }
-                                    ) { rowItems ->
-                                        val badgeLowSharpness = stringResource(R.string.cleaner_badge_low_sharpness)
-                                        BlurryPhotoRow(
-                                            rowItems = rowItems,
-                                            selectedItemIds = selectedItemIds,
-                                            onToggleSelection = { toggleSelection(it.id) },
-                                            onInspect = { entry ->
-                                                inspectingPhoto = InspectPhotoTarget(
-                                                    item = entry.item,
-                                                    pixelCount = entry.pixelCount,
-                                                    sharpness = entry.sharpness,
-                                                    badge = badgeLowSharpness
-                                                )
-                                            }
-                                        )
+                                    CleanerCategory.BLURRY -> {
+                                        val blurryRows = blurryPhotos.chunked(3)
+                                        items(
+                                            items = blurryRows,
+                                            key = { row -> "blurry_row_${row.first().item.id}" }
+                                        ) { rowItems ->
+                                            val badgeLowSharpness = stringResource(R.string.cleaner_badge_low_sharpness)
+                                            BlurryPhotoRow(
+                                                rowItems = rowItems,
+                                                selectedItemIds = selectedItemIds,
+                                                onToggleSelection = { toggleSelection(it.id) },
+                                                onInspect = { entry ->
+                                                    inspectingPhoto = InspectPhotoTarget(
+                                                        item = entry.item,
+                                                        pixelCount = entry.pixelCount,
+                                                        sharpness = entry.sharpness,
+                                                        badge = badgeLowSharpness
+                                                    )
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
-                        }
                     }
+                }
+            }
+        }
+
+        // One UI Floating Glass Action Pill for selected items
+        AnimatedVisibility(
+            visible = activeCategory != null && selectedItemIds.isNotEmpty(),
+            enter = slideInVertically(tween(OneUiDuration.Default, easing = OneUiEasing.Default)) { it } + fadeIn(tween(OneUiDuration.Short)),
+            exit = slideOutVertically(tween(OneUiDuration.PopupExit, easing = OneUiEasing.Exit)) { it } + fadeOut(tween(OneUiDuration.Short)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .widthIn(max = 460.dp)
+                    .fillMaxWidth()
+                    .oneUiGlassFallback(CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .recoilClickable(RecoilKind.Button, CircleShape) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedItemIds.clear()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = OneUiIcons.painter(OneUiIcons.Close),
+                            contentDescription = stringResource(R.string.cd_clear_selection),
+                            tint = c.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = stringResource(R.string.selected_count, selectedItemIds.size),
+                            style = OneUi.type.body.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+                            color = c.onSurface
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.cleaner_free_size,
+                                Formatter.formatShortFileSize(context, selectedReclaimableBytes)
+                            ),
+                            style = OneUi.type.caption.copy(fontFeatureSettings = "tnum"),
+                            color = c.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(c.negative)
+                        .recoilClickable(RecoilKind.Button, CircleShape) { showTrashConfirmDialog = true }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        painter = OneUiIcons.painter(OneUiIcons.Delete),
+                        contentDescription = null,
+                        tint = OneUiGray.G01,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.dialog_move_to_trash_confirm),
+                        style = OneUi.type.chip.copy(fontWeight = FontWeight.SemiBold),
+                        color = OneUiGray.G01
+                    )
                 }
             }
         }
@@ -821,68 +797,51 @@ fun DuplicateCleanerScreen(
         )
     }
 
-    // Confirmation dialog before trashing selected cleanup items
+    // Confirmation dialog before trashing selected cleanup items (One UI 9 OneUiDialog)
     if (showTrashConfirmDialog && selectedItemIds.isNotEmpty()) {
         val count = selectedItemIds.size
         val sizeStr = Formatter.formatShortFileSize(context, selectedReclaimableBytes)
-        AlertDialog(
+        OneUiDialog(
             onDismissRequest = { showTrashConfirmDialog = false },
-            shape = RoundedCornerShape(24.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = {
-                Text(
-                    text = if (count == 1) {
-                        stringResource(R.string.cleaner_confirm_trash_one)
-                    } else {
-                        stringResource(R.string.cleaner_confirm_trash_many, count)
-                    },
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                )
+            title = if (count == 1) {
+                stringResource(R.string.cleaner_confirm_trash_one)
+            } else {
+                stringResource(R.string.cleaner_confirm_trash_many, count)
             },
-            text = {
-                Text(
-                    text = if (count == 1) {
-                        stringResource(R.string.cleaner_confirm_trash_sub_one, sizeStr)
-                    } else {
-                        stringResource(R.string.cleaner_confirm_trash_sub, sizeStr)
-                    },
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            buttons = {
+                OneUiCapsuleButton(
+                    text = stringResource(R.string.action_cancel),
+                    onClick = { showTrashConfirmDialog = false }
                 )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showTrashConfirmDialog = false
-                        executeTrashSelected()
-                    },
-                    shape = ShapeFull,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(c.negative)
+                        .recoilClickable(RecoilKind.Button, CircleShape) {
+                            showTrashConfirmDialog = false
+                            executeTrashSelected()
+                        }
+                        .padding(horizontal = 20.dp, vertical = 11.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = stringResource(R.string.dialog_move_to_trash_confirm),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showTrashConfirmDialog = false },
-                    shape = ShapeFull
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_cancel),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+                        style = OneUi.type.button,
+                        color = OneUiGray.G01
                     )
                 }
             }
-        )
+        ) {
+            Text(
+                text = if (count == 1) {
+                    stringResource(R.string.cleaner_confirm_trash_sub_one, sizeStr)
+                } else {
+                    stringResource(R.string.cleaner_confirm_trash_sub, sizeStr)
+                },
+                style = OneUi.type.body.copy(fontFeatureSettings = "tnum"),
+                color = c.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -897,20 +856,16 @@ private fun CleanupCategoryCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val c = OneUi.colors
     val shown = previewItems.take(4)
     val overflow = (totalCount - shown.size).coerceAtLeast(0)
 
-    Surface(
-        onClick = onOpen,
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)),
-        modifier = modifier.fillMaxWidth()
-    ) {
+    OneUiCardGroup(modifier = modifier) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
+                .recoilClickable(RecoilKind.Card, OneUiShapes.Card, onClick = onOpen)
+                .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -919,11 +874,8 @@ private fun CleanupCategoryCard(
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = OneUi.type.listPrimary.copy(fontWeight = FontWeight.SemiBold),
+                    color = c.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -931,8 +883,8 @@ private fun CleanupCategoryCard(
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
                     text = totalCount.toString(),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = OneUi.type.listSecondary.copy(fontFeatureSettings = "tnum"),
+                    color = c.onSurfaceVariant
                 )
             }
 
@@ -940,15 +892,15 @@ private fun CleanupCategoryCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 shown.forEachIndexed { index, item ->
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .aspectRatio(1f)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                            .clip(OneUiShapes.Thumb)
+                            .background(c.surfaceContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         AsyncImage(
@@ -970,11 +922,11 @@ private fun CleanupCategoryCard(
                             ) {
                                 Text(
                                     text = "+$overflow",
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontWeight = FontWeight.Medium,
+                                    style = OneUi.type.body.copy(
+                                        fontWeight = FontWeight.SemiBold,
                                         fontFeatureSettings = "tnum"
                                     ),
-                                    color = Color.White
+                                    color = OneUiGray.G01
                                 )
                             }
                         }
@@ -985,15 +937,13 @@ private fun CleanupCategoryCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            TextButton(
-                onClick = onCleanUpNow,
-                shape = ShapeFull,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                modifier = Modifier.fillMaxWidth()
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
+                OneUiTextButton(
                     text = if (reclaimableBytes > 0L) {
                         stringResource(
                             R.string.cleaner_clean_up_now_size,
@@ -1002,14 +952,7 @@ private fun CleanupCategoryCard(
                     } else {
                         stringResource(R.string.cleaner_clean_up_now)
                     },
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    onClick = onCleanUpNow
                 )
             }
         }
@@ -1333,7 +1276,7 @@ private fun CleanupPhotoColumnTile(
     val context = LocalContext.current
     val imageScale by animateFloatAsState(
         targetValue = if (isSelectedForTrash) 0.975f else 1f,
-        animationSpec = tween(durationMillis = 160),
+        animationSpec = tween(durationMillis = OneUiDuration.Short, easing = OneUiEasing.Default),
         label = "cleanupTileScale"
     )
 
@@ -1377,23 +1320,19 @@ private fun CleanupPhotoColumnTile(
                 )
             }
 
-            // Quiet frosted Best / Keep corner tag
             if (topBadge != null) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = Color(0xBC0E0E12),
-                    contentColor = Color.White,
+                Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(8.dp)
+                        .clip(OneUiShapes.Mini)
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = topBadge,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 11.sp
-                        ),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        style = OneUi.type.caption.copy(fontWeight = FontWeight.Medium, fontSize = 11.sp),
+                        color = OneUiGray.G01
                     )
                 }
             }
@@ -1406,12 +1345,12 @@ private fun CleanupPhotoColumnTile(
                     .size(22.dp)
                     .clip(CircleShape)
                     .background(
-                        if (isSelectedForTrash) MaterialTheme.colorScheme.error
+                        if (isSelectedForTrash) OneUi.colors.negative
                         else Color.Black.copy(alpha = 0.30f)
                     )
                     .border(
                         width = if (isSelectedForTrash) 0.dp else 1.5.dp,
-                        color = if (isSelectedForTrash) Color.Transparent else Color.White.copy(alpha = 0.80f),
+                        color = if (isSelectedForTrash) Color.Transparent else OneUiGray.G01.copy(alpha = 0.80f),
                         shape = CircleShape
                     ),
                 contentAlignment = Alignment.Center
@@ -1484,11 +1423,26 @@ private fun SimilarComparisonSheet(
         (others.indexOfFirst { it.item.id == activeCandidate.item.id }.takeIf { it >= 0 } ?: 0) + 2
     }
 
+    val sheetColors = OneUi.colors
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = sheetColors.background,
+        tonalElevation = 0.dp,
+        dragHandle = {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 32.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(sheetColors.onSurfaceVariant.copy(alpha = 0.35f))
+                )
+            }
+        }
     ) {
         Column(
             modifier = Modifier
@@ -1517,15 +1471,10 @@ private fun SimilarComparisonSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                TextButton(
-                    onClick = onDismiss,
-                    shape = ShapeFull
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_done),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
-                    )
-                }
+                OneUiTextButton(
+                    text = stringResource(R.string.action_done),
+                    onClick = onDismiss
+                )
             }
 
             // Flat two-column comparison directly on the sheet surface (zero nested-card clutter)
@@ -1565,12 +1514,12 @@ private fun SimilarComparisonSheet(
                         Box(
                             modifier = Modifier
                                 .size(56.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(OneUiShapes.Thumb)
                                 .border(
                                     width = if (isFocused) 2.dp else 1.dp,
-                                    color = if (isFocused) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                    shape = RoundedCornerShape(10.dp)
+                                    color = if (isFocused) OneUi.colors.accent
+                                    else OneUi.colors.divider,
+                                    shape = OneUiShapes.Thumb
                                 )
                                 .clickable { activeCandidate = candidate }
                         ) {
@@ -1660,21 +1609,18 @@ private fun ComparePhotoPanel(
                 )
             }
 
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = Color(0xBC0E0E12),
-                contentColor = Color.White,
+            Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(8.dp)
+                    .clip(OneUiShapes.Mini)
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 11.sp
-                    ),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    style = OneUi.type.caption.copy(fontWeight = FontWeight.Medium, fontSize = 11.sp),
+                    color = OneUiGray.G01
                 )
             }
         }
@@ -1700,31 +1646,34 @@ private fun ComparePhotoPanel(
             )
         }
 
-        FilledTonalButton(
-            onClick = onToggleTrash,
-            shape = ShapeMedium,
-            colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = if (isSelectedForTrash) MaterialTheme.colorScheme.error.copy(alpha = 0.16f)
-                else MaterialTheme.colorScheme.surfaceContainerHighest,
-                contentColor = if (isSelectedForTrash) MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.onSurface
-            ),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        val panelColors = OneUi.colors
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(40.dp)
+                .clip(CircleShape)
+                .background(
+                    if (isSelectedForTrash) panelColors.negative.copy(alpha = 0.16f)
+                    else panelColors.surfaceContainer
+                )
+                .recoilClickable(RecoilKind.Button, CircleShape, onClick = onToggleTrash)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
             Icon(
-                imageVector = ImageVector.vectorResource(
+                imageVector = ImageVector.vectorResource( // ONEUI-FALLBACK: trash_toggle
                     if (isSelectedForTrash) R.drawable.ic_ms_delete else R.drawable.ic_ms_check_circle
                 ),
                 contentDescription = null,
+                tint = if (isSelectedForTrash) panelColors.negative else panelColors.onSurface,
                 modifier = Modifier.size(15.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = stringResource(if (isSelectedForTrash) R.string.cleaner_action_trash else R.string.cleaner_badge_keep),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                style = OneUi.type.chip,
+                color = if (isSelectedForTrash) panelColors.negative else panelColors.onSurface,
                 maxLines = 1
             )
         }
@@ -1789,11 +1738,26 @@ private fun CleanupInspectSheet(
         formatSharpnessWord(target.sharpness).takeIf { it.isNotBlank() }?.let { add(it) }
     }.joinToString(" · ")
 
+    val inspectColors = OneUi.colors
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = inspectColors.background,
+        tonalElevation = 0.dp,
+        dragHandle = {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 32.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(inspectColors.onSurfaceVariant.copy(alpha = 0.35f))
+                )
+            }
+        }
     ) {
         Column(
             modifier = Modifier
@@ -1831,15 +1795,10 @@ private fun CleanupInspectSheet(
                         )
                     }
                 }
-                TextButton(
-                    onClick = onDismiss,
-                    shape = ShapeFull
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_close),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
-                    )
-                }
+                OneUiTextButton(
+                    text = stringResource(R.string.action_close),
+                    onClick = onDismiss
+                )
             }
 
             // Pinch-to-zoom preview frame
@@ -1898,66 +1857,67 @@ private fun CleanupInspectSheet(
                 )
 
                 if (target.badge != null) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color(0xBC0E0E12),
-                        contentColor = Color.White,
+                    Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(12.dp)
+                            .clip(OneUiShapes.Mini)
+                            .background(Color.Black.copy(alpha = 0.72f))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = target.badge,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            style = OneUi.type.caption.copy(fontWeight = FontWeight.Medium),
+                            color = OneUiGray.G01
                         )
                     }
                 }
 
                 if (zoomScale > 1.05f) {
-                    Surface(
-                        onClick = {
-                            zoomScale = 1f
-                            panX = 0f
-                            panY = 0f
-                        },
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color(0xBC0E0E12),
-                        contentColor = Color.White,
+                    Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(12.dp)
+                            .clip(OneUiShapes.Mini)
+                            .background(Color.Black.copy(alpha = 0.72f))
+                            .recoilClickable(RecoilKind.Button, OneUiShapes.Mini) {
+                                zoomScale = 1f
+                                panX = 0f
+                                panY = 0f
+                            }
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.cleaner_zoom_reset, zoomScale),
-                            style = MaterialTheme.typography.labelSmall.copy(
+                            style = OneUi.type.caption.copy(
                                 fontWeight = FontWeight.Medium,
                                 fontFeatureSettings = "tnum"
                             ),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            color = OneUiGray.G01
                         )
                     }
                 }
             }
 
-            FilledTonalButton(
-                onClick = onToggleTrash,
-                shape = ShapeFull,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = if (isSelectedForTrash) MaterialTheme.colorScheme.surfaceContainerHighest
-                    else MaterialTheme.colorScheme.error.copy(alpha = 0.16f),
-                    contentColor = if (isSelectedForTrash) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.error
-                ),
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isSelectedForTrash) inspectColors.surfaceContainer
+                        else inspectColors.negative.copy(alpha = 0.16f)
+                    )
+                    .recoilClickable(RecoilKind.Button, CircleShape, onClick = onToggleTrash),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
                 Icon(
-                    imageVector = ImageVector.vectorResource(
+                    imageVector = ImageVector.vectorResource( // ONEUI-FALLBACK: inspect_trash_toggle
                         if (isSelectedForTrash) R.drawable.ic_ms_check_circle else R.drawable.ic_ms_delete
                     ),
                     contentDescription = null,
+                    tint = if (isSelectedForTrash) inspectColors.onSurface else inspectColors.negative,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -1965,7 +1925,8 @@ private fun CleanupInspectSheet(
                     text = stringResource(
                         if (isSelectedForTrash) R.string.cleaner_keep_this_photo else R.string.cleaner_mark_for_trash
                     ),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+                    style = OneUi.type.button,
+                    color = if (isSelectedForTrash) inspectColors.onSurface else inspectColors.negative
                 )
             }
         }

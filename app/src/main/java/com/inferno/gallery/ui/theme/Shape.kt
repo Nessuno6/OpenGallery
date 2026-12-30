@@ -6,76 +6,63 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Shapes
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.inferno.gallery.ui.oneui.OneUiDimens
+import com.inferno.gallery.ui.oneui.OneUiShapes
 
 /**
- * M3 Expressive shape scale — official corner-radius tokens only.
+ * One UI 9 shape scale bridged into MaterialTheme.shapes.
  *
- * Source: https://m3.material.io/styles/shape/corner-radius-scale
+ * One UI 9 corner radii (references/04):
+ *   None 0dp · Mini 8dp · Thumb 12dp · TileSmall 16dp · Card 26dp · Panel/Sheet 28dp · Full Capsule (999dp)
  *
- *   None 0dp · Extra small 4dp · Small 8dp · Medium 12dp · Large 16dp ·
- *   Large increased 20dp · Extra large 28dp · Extra large increased 32dp ·
- *   Extra extra large 48dp · Full (100%)
- *
- * The 8 constructor-supported tokens are wired into [AppShapes]
- * (`MaterialTheme.shapes`); use [MaterialTheme.shapes.*] or these vals.
- * Never introduce a corner radius outside this scale.
+ * All legacy symbol names are retained so existing screens compile cleanly while inheriting One UI 9 radii.
  */
 
 // ── Family: None (0dp — fully square, edge-to-edge media) ────────────────────
-val ShapeNone: Shape = androidx.compose.ui.graphics.RectangleShape
+val ShapeNone: Shape = RectangleShape
 
+// ── Family: Mini / Extra small (8dp — compact tags, small badges) ────────────
+val ShapeExtraSmall = OneUiShapes.Mini
 
-// ── Family: Extra small (4dp — badges, compact tags) ─────────────────────────
-val ShapeExtraSmall = RoundedCornerShape(4.dp)
+// ── Family: Thumb / Small (12dp — thumbnails, compact controls) ──────────────
+val ShapeSmall = OneUiShapes.Thumb
 
-// ── Family: Small (8dp — menus, small controls) ──────────────────────────────
-val ShapeSmall = RoundedCornerShape(8.dp)
+// ── Family: TileSmall / Medium (16dp — drawer selection pill, small tiles) ───
+val ShapeMedium = OneUiShapes.TileSmall
 
-// ── Family: Medium (12dp — cards, inputs) ────────────────────────────────────
-val ShapeMedium = RoundedCornerShape(12.dp)
+// ── Family: Card / Large (26dp — One UI 9 standard flat card radius) ─────────
+val ShapeCard = OneUiShapes.Card
+val ShapeLarge = OneUiShapes.Card
+val ShapeLargeIncreased = OneUiShapes.Card
 
-// ── Family: Large (16dp — cards, media containers) ───────────────────────────
-val ShapeLarge = RoundedCornerShape(16.dp)
-
-// ── Family: Large increased (20dp — featured cards; Expressive) ──────────────
-val ShapeLargeIncreased = RoundedCornerShape(20.dp)
-
-// ── Family: Extra large (28dp — dialogs, sheet tops) ─────────────────────────
-val ShapeExtraLarge = RoundedCornerShape(28.dp)
-
-// ── Family: Extra large increased (32dp — Expressive containers) ─────────────
-val ShapeExtraLargeIncreased = RoundedCornerShape(32.dp)
-
-// ── Family: Extra extra large (48dp — edge-hugging; Expressive) ──────────────
-val ShapeExtraExtraLarge = RoundedCornerShape(48.dp)
+// ── Family: Panel / Extra large (28dp — bottom sheets, large panels) ─────────
+val ShapeExtraLarge = OneUiShapes.Panel
+val ShapeExtraLargeIncreased = OneUiShapes.Panel
+val ShapeExtraExtraLarge = RoundedCornerShape(46.dp) // One UI 9 large floating panel token
 
 // ── Family: Full (100% — buttons, chips, FABs, pills) ────────────────────────
 val ShapeFull: Shape = CircleShape
 
-// ─────────────────────────────────────────────────────────────────────────────
-//  Edge-hugging shapes (asymmetric corners for sheet / drawer edges).
-//  Top-corner 28dp/48dp rounding is the official M3 bottom-sheet treatment.
-// ─────────────────────────────────────────────────────────────────────────────
-/** Top-only rounding — bottom sheets, top-attached panels. */
+/** Top-only 28dp rounding — One UI 9 bottom sheets. */
 val ShapeEdgeTop: Shape = RoundedCornerShape(
-    topStart = 28.dp, topEnd = 28.dp,
-    bottomStart = 0.dp, bottomEnd = 0.dp
+    topStart = 28.dp,
+    topEnd = 28.dp,
+    bottomStart = 0.dp,
+    bottomEnd = 0.dp,
 )
 
 /**
- * Calculates connected segmented button shapes matching concentric stadium capsule geometry:
- * - Start tile: Outer corner follows concentric capsule curve, inner corner has subtle radius.
- * - Middle tiles: All corners subtle radius.
- * - End tile: Inner corner subtle radius, outer corner follows concentric capsule curve.
+ * Connected segmented pill geometry matching One UI 9 capsule groups.
  */
 fun getSegmentShape(
     index: Int,
     total: Int,
     outerCorner: Dp = 26.dp,
-    innerCorner: Dp = 6.dp
+    innerCorner: Dp = 8.dp,
 ): Shape {
     return when {
         total <= 1 -> CircleShape
@@ -83,56 +70,53 @@ fun getSegmentShape(
             topStart = outerCorner,
             bottomStart = outerCorner,
             topEnd = innerCorner,
-            bottomEnd = innerCorner
+            bottomEnd = innerCorner,
         )
         index == total - 1 -> RoundedCornerShape(
             topStart = innerCorner,
             bottomStart = innerCorner,
             topEnd = outerCorner,
-            bottomEnd = outerCorner
+            bottomEnd = outerCorner,
         )
         else -> RoundedCornerShape(innerCorner)
     }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  Spacing tokens — 4/8dp grid
+//  Spacing tokens — One UI 9 spacing scale (4/8/10/12/16/24dp)
 // ─────────────────────────────────────────────────────────────────────────────
 object SpacingTokens {
     val XS = 4.dp
-    val S  = 8.dp
-    val M  = 12.dp
-    val L  = 16.dp
+    val S = 8.dp
+    val Page = OneUiDimens.PageMargin // 10.dp
+    val M = 12.dp
+    val L = 16.dp
     val XL = 24.dp
     val XXL = 32.dp
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  Icon size tokens — Material Symbols baseline is 24dp
+//  Icon size tokens — One UI 9 24dp baseline
 // ─────────────────────────────────────────────────────────────────────────────
 object IconSizeTokens {
-    val S  = 16.dp
-    val M  = 20.dp
-    val L  = 24.dp
+    val S = 16.dp
+    val M = 20.dp
+    val L = OneUiDimens.IconSize // 24.dp
     val XL = 32.dp
     val XXL = 48.dp
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-//  MaterialTheme.shapes — wired into MaterialExpressiveTheme
-// ─────────────────────────────────────────────────────────────────────────────
 /**
- * The [Shapes] instance consumed by [MaterialExpressiveTheme], mapping the
- * full official scale into the Compose `Shapes` slots.
+ * The [Shapes] instance consumed by [MaterialExpressiveTheme], mapping One UI 9 radii into M3 slots.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 val AppShapes = Shapes(
-    extraSmall = ShapeExtraSmall as RoundedCornerShape,
-    small = ShapeSmall as RoundedCornerShape,
-    medium = ShapeMedium as RoundedCornerShape,
-    large = ShapeLarge as RoundedCornerShape,
-    largeIncreased = ShapeLargeIncreased as RoundedCornerShape,
-    extraLarge = ShapeExtraLarge as RoundedCornerShape,
-    extraLargeIncreased = ShapeExtraLargeIncreased as RoundedCornerShape,
-    extraExtraLarge = ShapeExtraExtraLarge as RoundedCornerShape,
+    extraSmall = ShapeExtraSmall,
+    small = ShapeSmall,
+    medium = ShapeMedium,
+    large = ShapeLarge,
+    largeIncreased = ShapeLargeIncreased,
+    extraLarge = ShapeExtraLarge,
+    extraLargeIncreased = ShapeExtraLargeIncreased,
+    extraExtraLarge = ShapeExtraExtraLarge,
 )

@@ -25,7 +25,11 @@
     <!-- In-app auto-update installer -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- System Intelligence integration (cross-app indexed files) -->
+    <uses-permission android:name="com.nessuno6.systemintelligence.permission.ACCESS_INDEXED_FILES" />
+
     <queries>
+        <package android:name="com.nessuno6.systemintelligence" />
         <intent>
             <action android:name="android.intent.action.SEND" />
             <data android:mimeType="image/*" />
@@ -80,6 +84,7 @@
         android:supportsRtl="true"
         android:localeConfig="@xml/locales_config"
         android:theme="@style/Theme.PhotonGallery"
+        android:resizeableActivity="true"
         android:enableOnBackInvokedCallback="true">
 
         <activity
@@ -87,7 +92,8 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:label="@string/app_name"
-            android:configChanges="uiMode|screenSize|orientation"
+            android:resizeableActivity="true"
+            android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation"
             android:theme="@style/Theme.App.Starting">
             <!-- Default Gallery App qualification for system / RoleManager.ROLE_GALLERY -->
             <intent-filter>
@@ -307,14 +313,16 @@
             android:process=":crash"
             android:excludeFromRecents="true"
             android:noHistory="true"
-            android:configChanges="uiMode|screenSize|orientation" />
+            android:resizeableActivity="true"
+            android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation" />
 
         <activity
             android:name=".picker.PickerActivity"
             android:exported="true"
             android:label="@string/app_name"
             android:theme="@style/Theme.PhotonGallery"
-            android:configChanges="uiMode|screenSize|orientation">
+            android:resizeableActivity="true"
+            android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation">
             <intent-filter>
                 <action android:name="android.intent.action.GET_CONTENT" />
                 <category android:name="android.intent.category.DEFAULT" />

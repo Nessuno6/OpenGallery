@@ -1,13 +1,9 @@
 package com.inferno.gallery.ui.components
 
-import androidx.compose.ui.res.stringResource
-
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,55 +13,50 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.SubcomposeAsyncImage
 import com.inferno.gallery.BuildConfig
 import com.inferno.gallery.R
-import com.inferno.gallery.ui.ClickableSettingItem
-import com.inferno.gallery.ui.SettingsGroupCard
-import com.inferno.gallery.ui.SwitchSettingItem
-import com.inferno.gallery.ui.theme.ShapeExtraLarge
-import com.inferno.gallery.ui.theme.ShapeFull
-import com.inferno.gallery.ui.theme.ShapeLarge
-import com.inferno.gallery.ui.theme.ShapeMedium
-import com.inferno.gallery.ui.theme.ShapeSmall
-import com.inferno.gallery.ui.theme.photonColors
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiAccentButton
+import com.inferno.gallery.ui.oneui.OneUiCapsuleButton
+import com.inferno.gallery.ui.oneui.OneUiCardGroup
+import com.inferno.gallery.ui.oneui.OneUiDimens
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.OneUiListRow
+import com.inferno.gallery.ui.oneui.OneUiSectionLabel
+import com.inferno.gallery.ui.oneui.OneUiShapes
+import com.inferno.gallery.ui.oneui.OneUiSwitch
 import com.inferno.gallery.ui.utils.tick
+import com.inferno.gallery.update.UpdateManager
 import com.inferno.gallery.update.UpdateState
 
+private const val OPEN_GALLERY_REPO_URL = "https://github.com/Nessuno6/OpenGallery"
+private const val OPEN_GALLERY_ISSUES_URL = "https://github.com/Nessuno6/OpenGallery/issues"
+private const val UPSTREAM_PHOTON_REPO_URL = "https://github.com/Bn5prS/Photon_Gallery"
+
 /**
- * Material 3 Expressive About Screen for Photon Gallery.
- * Features:
- * - Fluid gradient Hero App presentation card with zero outlines
- * - Interactive version & update status pill with M3 morphing indicators
- * - Sleek gradient Developer spotlight card with zero outlines
- * - Sheet-styled segmented cards for updates, open source, and privacy guarantees
+ * One UI 9 About & Updates content for Open Gallery.
+ * Preserves upstream Photon Gallery attribution & open-source licenses.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AboutScreenContent(
     autoCheckUpdates: Boolean,
@@ -77,400 +68,289 @@ fun AboutScreenContent(
     onOpenPrivacy: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val c = OneUi.colors
     val uriHandler = LocalUriHandler.current
     val haptic = LocalHapticFeedback.current
-
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val innerTileColor = if (isDark) {
-        MaterialTheme.colorScheme.surfaceContainerHighest
-    } else {
-        lerp(Color.White, MaterialTheme.colorScheme.surfaceContainer, 0.22f)
-    }
-    val actionButtonColor = if (isDark) {
-        MaterialTheme.colorScheme.surfaceContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = OneUiDimens.PageMargin, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // ── 1. Hero Brand Presentation (Editorial Surface Tray) ─────────────
-        AboutSurfaceTray(
-            modifier = Modifier.padding(horizontal = 16.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = innerTileColor,
-                modifier = Modifier.fillMaxWidth()
+        // ── 1. Hero App Brand Card ───────────────────────────────────────────
+        OneUiCardGroup {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .size(72.dp)
+                        .clip(OneUiShapes.TileSmall)
+                        .background(c.accent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shadowElevation = 0.dp,
-                        modifier = Modifier.size(72.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_launcher_monochrome),
-                                contentDescription = "Photon Gallery Logo",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier
-                                    .size(88.dp)
-                                    .graphicsLayer(scaleX = 1.55f, scaleY = 1.55f)
-                            )
-                        }
-                    }
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_launcher_monochrome),
+                        contentDescription = "Open Gallery Logo",
+                        tint = c.accent,
+                        modifier = Modifier
+                            .size(88.dp)
+                            .graphicsLayer(scaleX = 1.55f, scaleY = 1.55f)
+                    )
+                }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
+                Text(
+                    text = "Open Gallery",
+                    style = OneUi.type.sectionHeader.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
+                    color = c.onSurface,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = "One UI 9 fork of Photon Gallery by Nessuno6",
+                    style = OneUi.type.listSecondary,
+                    color = c.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(c.accent.copy(alpha = 0.14f))
+                        .padding(horizontal = 14.dp, vertical = 5.dp)
+                ) {
                     Text(
-                        text = "Photon Gallery",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold
+                        text = "v${BuildConfig.VERSION_NAME} · Build ${BuildConfig.VERSION_CODE}",
+                        style = OneUi.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = c.accent
                     )
+                }
 
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Surface(
-                        shape = ShapeFull,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    ) {
+                when (updateState) {
+                    is UpdateState.UpdateAvailable -> {
+                        Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "v${BuildConfig.VERSION_NAME}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                            text = stringResource(R.string.update_status_available, updateState.info.latestVersion),
+                            style = OneUi.type.listSecondary.copy(fontWeight = FontWeight.SemiBold),
+                            color = c.accent,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OneUiAccentButton(
+                            text = "Download v${updateState.info.latestVersion}",
+                            onClick = {
+                                haptic.tick()
+                                UpdateManager.downloadAndInstall(context, updateState.info, scope)
+                            }
                         )
                     }
-                }
-            }
-        }
-
-        // ── 2. Developer Spotlight (2-Segment Surface Tray) ─────────
-        AboutSurfaceTray(
-            modifier = Modifier.padding(horizontal = 16.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(
-                    topStart = 20.dp,
-                    topEnd = 20.dp,
-                    bottomStart = 10.dp,
-                    bottomEnd = 10.dp
-                ),
-                color = innerTileColor,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        modifier = Modifier.size(52.dp)
-                    ) {
-                        SubcomposeAsyncImage(
-                            model = "https://github.com/Bn5prS.png",
-                            contentDescription = "Bn5prS Avatar",
-                            contentScale = ContentScale.Crop,
+                    is UpdateState.Downloading -> {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        val pct = (updateState.progress * 100f).toInt().coerceIn(0, 100)
+                        Text(
+                            text = "Downloading v${updateState.info.latestVersion} · $pct%",
+                            style = OneUi.type.listSecondary,
+                            color = c.accent
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LinearProgressIndicator(
+                            progress = { updateState.progress.coerceIn(0f, 1f) },
                             modifier = Modifier
-                                .fillMaxSize()
+                                .fillMaxWidth()
+                                .height(6.dp)
                                 .clip(CircleShape),
-                            loading = {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                                )
-                            },
-                            error = {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_person),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.size(26.dp)
-                                    )
-                                }
+                            color = c.accent,
+                            trackColor = c.surfaceContainer,
+                            strokeCap = StrokeCap.Round
+                        )
+                    }
+                    is UpdateState.ReadyToInstall -> {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        OneUiAccentButton(
+                            text = "Install v${updateState.info.latestVersion}",
+                            onClick = {
+                                haptic.tick()
+                                UpdateManager.installApk(context, updateState.apkFile)
                             }
                         )
                     }
-
-                    Spacer(modifier = Modifier.width(14.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "Bn5prS",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Surface(
-                                shape = ShapeFull,
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.about_developer),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = stringResource(R.string.about_creator_maintainer),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(
-                    topStart = 10.dp,
-                    topEnd = 10.dp,
-                    bottomStart = 20.dp,
-                    bottomEnd = 20.dp
-                ),
-                color = innerTileColor,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Surface(
-                        modifier = Modifier.weight(1f),
-                        shape = ShapeFull,
-                        color = actionButtonColor,
-                        onClick = {
-                            haptic.tick()
-                            uriHandler.openUri("https://github.com/Bn5prS")
-                        }
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 14.dp)
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_github),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "@Bn5prS",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-
-                    Surface(
-                        modifier = Modifier.weight(1f),
-                        shape = ShapeFull,
-                        color = actionButtonColor,
-                        onClick = {
-                            haptic.tick()
-                            uriHandler.openUri("https://github.com/Bn5prS/Photon_Gallery")
-                        }
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 14.dp)
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_ms_star),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.about_star_project),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
+                    else -> Unit
                 }
             }
         }
 
-        // ── 3. Updates & Delivery (Sheet Design Segmented Group Card) ───────
-        SettingsGroupCard(
-            title = stringResource(R.string.about_updates_delivery),
-            items = listOf<@Composable () -> Unit>(
-                {
-                    val updateSubtitle = when (updateState) {
-                        is UpdateState.Checking -> stringResource(R.string.update_status_checking)
-                        is UpdateState.UpdateAvailable -> stringResource(R.string.update_status_available, updateState.info.latestVersion)
-                        is UpdateState.UpToDate -> stringResource(R.string.update_status_uptodate, BuildConfig.VERSION_NAME)
-                        is UpdateState.ReadyToInstall -> stringResource(R.string.update_status_downloaded, updateState.info.latestVersion)
-                        else -> stringResource(R.string.update_status_build, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+        // ── 2. Updates & Delivery Card ───────────────────────────────────────
+        Column(modifier = Modifier.fillMaxWidth()) {
+            OneUiSectionLabel(text = stringResource(R.string.about_updates_delivery))
+            OneUiCardGroup {
+                val isAccentStatus = updateState is UpdateState.UpdateAvailable ||
+                    updateState is UpdateState.ReadyToInstall ||
+                    updateState is UpdateState.Checking ||
+                    updateState is UpdateState.UpToDate
+                val updateSubtitle = when (updateState) {
+                    is UpdateState.Checking -> stringResource(R.string.update_status_checking)
+                    is UpdateState.UpdateAvailable -> stringResource(R.string.update_status_available, updateState.info.latestVersion)
+                    is UpdateState.Downloading -> "Downloading v${updateState.info.latestVersion} (${(updateState.progress * 100).toInt()}%)"
+                    is UpdateState.UpToDate -> stringResource(R.string.update_status_uptodate, BuildConfig.VERSION_NAME)
+                    is UpdateState.ReadyToInstall -> stringResource(R.string.update_status_downloaded, updateState.info.latestVersion)
+                    is UpdateState.Error -> updateState.message
+                    is UpdateState.Idle -> stringResource(R.string.update_status_build, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+                }
+
+                OneUiListRow(
+                    title = stringResource(R.string.about_check_updates),
+                    value = if (isAccentStatus) updateSubtitle else null,
+                    summary = if (!isAccentStatus) updateSubtitle else null,
+                    leadingIcon = OneUiIcons.painter(OneUiIcons.Refresh),
+                    showDivider = true,
+                    onClick = {
+                        haptic.tick()
+                        onCheckForUpdates()
                     }
-                    ClickableSettingItem(
-                        title = stringResource(R.string.about_check_updates),
-                        subtitle = updateSubtitle,
-                        icon = ImageVector.vectorResource(R.drawable.ic_ms_refresh),
-                        onClick = {
-                            haptic.tick()
-                            onCheckForUpdates()
-                        }
-                    )
-                },
-                {
-                    ClickableSettingItem(
-                        title = stringResource(R.string.about_update_log),
-                        subtitle = stringResource(R.string.about_update_log_sub),
-                        icon = ImageVector.vectorResource(R.drawable.ic_ms_history),
-                        onClick = {
-                            haptic.tick()
-                            onOpenUpdateLog()
-                        }
-                    )
-                },
-                {
-                    SwitchSettingItem(
-                        title = stringResource(R.string.about_auto_check),
-                        subtitle = stringResource(R.string.about_auto_check_sub),
-                        icon = ImageVector.vectorResource(R.drawable.ic_ms_schedule),
-                        checked = autoCheckUpdates,
-                        onCheckedChange = { onAutoCheckUpdatesChange(it) }
-                    )
+                )
+                OneUiListRow(
+                    title = "Release notes / Changelog",
+                    summary = stringResource(R.string.about_update_log_sub),
+                    leadingIcon = OneUiIcons.painter(OneUiIcons.Info),
+                    showDivider = true,
+                    onClick = {
+                        haptic.tick()
+                        onOpenUpdateLog()
+                    }
+                )
+                OneUiListRow(
+                    title = stringResource(R.string.about_auto_check),
+                    summary = "Checks GitHub Releases automatically every 24 hours",
+                    leadingIcon = OneUiIcons.painter(OneUiIcons.Download),
+                    showDivider = false,
+                    trailing = {
+                        OneUiSwitch(
+                            checked = autoCheckUpdates,
+                            onCheckedChange = null
+                        )
+                    },
+                    onClick = {
+                        haptic.tick()
+                        onAutoCheckUpdatesChange(!autoCheckUpdates)
+                    }
+                )
+            }
+        }
+
+        // ── 3. Project, Repository & Attribution Card ────────────────────────
+        Column(modifier = Modifier.fillMaxWidth()) {
+            OneUiSectionLabel(text = stringResource(R.string.about_project_opensource))
+            OneUiCardGroup {
+                OneUiListRow(
+                    title = "Open Gallery on GitHub",
+                    value = "github.com/Nessuno6/OpenGallery",
+                    leadingIcon = OneUiIcons.painter(R.drawable.ic_github),
+                    showDivider = true,
+                    onClick = {
+                        haptic.tick()
+                        uriHandler.openUri(OPEN_GALLERY_REPO_URL)
+                    }
+                )
+                OneUiListRow(
+                    title = stringResource(R.string.setting_report_bug),
+                    summary = "github.com/Nessuno6/OpenGallery/issues",
+                    leadingIcon = OneUiIcons.painter(R.drawable.ic_ms_bug_report),
+                    showDivider = true,
+                    onClick = {
+                        haptic.tick()
+                        uriHandler.openUri(OPEN_GALLERY_ISSUES_URL)
+                    }
+                )
+                OneUiListRow(
+                    title = "Upstream: Photon Gallery",
+                    summary = "Originally created by Bn5prS · Open-source attribution preserved",
+                    leadingIcon = OneUiIcons.painter(OneUiIcons.Collections),
+                    showDivider = true,
+                    onClick = {
+                        haptic.tick()
+                        uriHandler.openUri(UPSTREAM_PHOTON_REPO_URL)
+                    }
+                )
+                OneUiListRow(
+                    title = stringResource(R.string.about_licenses),
+                    summary = stringResource(R.string.about_licenses_sub),
+                    leadingIcon = OneUiIcons.painter(R.drawable.ic_ms_description),
+                    showDivider = true,
+                    onClick = {
+                        haptic.tick()
+                        onOpenLicenses()
+                    }
+                )
+                OneUiListRow(
+                    title = stringResource(R.string.setting_privacy_policy),
+                    summary = stringResource(R.string.setting_privacy_policy_sub),
+                    leadingIcon = OneUiIcons.painter(OneUiIcons.Lock),
+                    showDivider = false,
+                    onClick = {
+                        haptic.tick()
+                        onOpenPrivacy()
+                    }
+                )
+            }
+        }
+
+        // ── 4. Quick Links Capsule Row ───────────────────────────────────────
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OneUiCapsuleButton(
+                text = "GitHub Repo",
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    haptic.tick()
+                    uriHandler.openUri(OPEN_GALLERY_REPO_URL)
                 }
             )
-        )
-
-        // ── 4. Project & Community (Sheet Design Segmented Group Card) ──────
-        SettingsGroupCard(
-            title = stringResource(R.string.about_project_opensource),
-            items = listOf<@Composable () -> Unit>(
-                {
-                    ClickableSettingItem(
-                        title = stringResource(R.string.setting_github_repo),
-                        subtitle = stringResource(R.string.setting_github_repo_sub),
-                        icon = ImageVector.vectorResource(R.drawable.ic_ms_code),
-                        onClick = {
-                            haptic.tick()
-                            uriHandler.openUri("https://github.com/Bn5prS/Photon_Gallery")
-                        }
-                    )
-                },
-                {
-                    ClickableSettingItem(
-                        title = stringResource(R.string.setting_report_bug),
-                        subtitle = stringResource(R.string.setting_report_bug_sub),
-                        icon = ImageVector.vectorResource(R.drawable.ic_ms_bug_report),
-                        onClick = {
-                            haptic.tick()
-                            uriHandler.openUri("https://github.com/Bn5prS/Photon_Gallery/issues")
-                        }
-                    )
-                },
-                {
-                    ClickableSettingItem(
-                        title = stringResource(R.string.about_licenses),
-                        subtitle = stringResource(R.string.about_licenses_sub),
-                        icon = ImageVector.vectorResource(R.drawable.ic_ms_description),
-                        onClick = {
-                            haptic.tick()
-                            onOpenLicenses()
-                        }
-                    )
-                },
-                {
-                    ClickableSettingItem(
-                        title = stringResource(R.string.setting_privacy_policy),
-                        subtitle = stringResource(R.string.setting_privacy_policy_sub),
-                        icon = ImageVector.vectorResource(R.drawable.ic_ms_shield),
-                        onClick = {
-                            haptic.tick()
-                            onOpenPrivacy()
-                        }
-                    )
+            OneUiCapsuleButton(
+                text = "Upstream",
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    haptic.tick()
+                    uriHandler.openUri(UPSTREAM_PHOTON_REPO_URL)
                 }
             )
-        )
+        }
 
-        // ── 5. Clean Brand Footer ──────────────────────────────────────────
+        // ── 5. Clean Footer Attribution ──────────────────────────────────────
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 12.dp, bottom = 28.dp),
+                .padding(top = 8.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
-                text = stringResource(R.string.about_brand_footer),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                letterSpacing = 0.5.sp
+                text = "Open Gallery · One UI 9 Fork of Photon Gallery",
+                style = OneUi.type.caption,
+                color = c.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = "Maintained by Nessuno6 · Based on Photon Gallery by Bn5prS",
+                style = OneUi.type.caption,
+                color = c.onSurfaceTertiary,
+                textAlign = TextAlign.Center
             )
         }
-    }
-}
-
-/**
- * Clean two-layer tonal segmented tray without decorative animated gradient blobs.
- */
-@Composable
-private fun AboutSurfaceTray(
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val trayColor = if (isDark) {
-        MaterialTheme.colorScheme.surfaceContainer
-    } else {
-        lerp(Color.White, MaterialTheme.colorScheme.surfaceContainerHigh, 0.36f)
-    }
-
-    Surface(
-        shape = RoundedCornerShape(26.dp),
-        color = trayColor,
-        shadowElevation = 0.dp,
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            content = content
-        )
     }
 }

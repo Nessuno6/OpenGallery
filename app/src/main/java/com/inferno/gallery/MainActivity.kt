@@ -41,8 +41,11 @@ import kotlinx.coroutines.launch
 import com.inferno.gallery.data.AppLockAuthManager
 import com.inferno.gallery.data.SettingsRepository
 import com.inferno.gallery.data.network.UpdateInfo
+import com.inferno.gallery.ui.oneui.OneUiDialog
+import com.inferno.gallery.ui.oneui.OneUiTextButton
 import com.inferno.gallery.update.UpdateManager
 import com.inferno.gallery.update.UpdateNotificationHelper
+import com.inferno.gallery.workers.UpdateCheckWorker
 import com.inferno.gallery.ui.components.AppLockOverlay
 import com.inferno.gallery.ui.components.UpdateDialog
 
@@ -73,13 +76,9 @@ class MainActivity : FragmentActivity() {
                 (!galleryViewModel.isNativeTimelineLoaded.value && (android.os.SystemClock.uptimeMillis() - startTime < 180L))
         }
         super.onCreate(savedInstanceState)
-        
-        // Note: Do NOT force preferredDisplayModeId / preferredMinDisplayRefreshRate here or in onResume().
-        // On LTPO / multi-resolution displays (e.g. Pixel 9 Pro), forcing a display mode ID triggers a
-        // SurfaceFlinger mode reconfiguration stall (~50-100ms freeze) on both app open and app exit,
-        // whereas Android's native Smooth Display / ARR already runs at 120Hz seamlessly during interaction.
 
         enableEdgeToEdge()
+        applyPreferredHighRefreshRate()
 
         handleUpdateIntent(intent)
         handleViewMediaIntent(intent)
@@ -88,9 +87,10 @@ class MainActivity : FragmentActivity() {
             val repo = SettingsRepository.getInstance(applicationContext)
             val autoCheck = repo.autoCheckUpdatesFlow.first()
             if (autoCheck) {
+                UpdateCheckWorker.schedulePeriodic(applicationContext)
                 val lastCheck = repo.lastUpdateCheckTimestampFlow.first()
-                val fiveMinutes = 5 * 60 * 1000L
-                if (System.currentTimeMillis() - lastCheck > fiveMinutes) {
+                val checkIntervalMs = 24 * 60 * 60 * 1000L
+                if (System.currentTimeMillis() - lastCheck >= checkIntervalMs) {
                     repo.updateLastUpdateCheckTimestamp(System.currentTimeMillis())
                     UpdateManager.checkForUpdates(lifecycleScope, manual = false, context = applicationContext)
                 }
@@ -283,7 +283,37 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        applyPreferredHighRefreshRate()
         triggerSyncOnResume()
+    }
+
+    /**
+     * One UI 9 120Hz display mode configuration (references/14 §A):
+     * Picks the highest refreshRate from display.supportedModes matching the current physical resolution,
+     * sets window.attributes.preferredDisplayModeId & preferredRefreshRate, and enables frameRateBoostOnTouchEnabled.
+     */
+    private fun applyPreferredHighRefreshRate() {
+        runCatching {
+            val currentDisplay = display ?: return
+            val activeMode = currentDisplay.mode
+            val bestMode = currentDisplay.supportedModes
+                .filter {
+                    it.physicalWidth == activeMode.physicalWidth &&
+                        it.physicalHeight == activeMode.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate }
+                ?: activeMode
+
+            val lp = window.attributes
+            if (lp.preferredDisplayModeId != bestMode.modeId || lp.preferredRefreshRate != bestMode.refreshRate) {
+                lp.preferredDisplayModeId = bestMode.modeId
+                lp.preferredRefreshRate = bestMode.refreshRate
+                window.attributes = lp
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                window.frameRateBoostOnTouchEnabled = true
+            }
+        }
     }
 
     private fun triggerSyncOnResume() {
@@ -347,7 +377,7 @@ class MainActivity : FragmentActivity() {
             val downloadUrl = intent.getStringExtra("update_download_url")
             val apkFileName = intent.getStringExtra("update_apk_name")
             val apkSizeBytes = intent.getLongExtra("update_apk_size", 0L)
-            val releasePageUrl = intent.getStringExtra("update_release_url") ?: "https://github.com/Bn5prS/Photon_Gallery/releases/latest"
+            val releasePageUrl = intent.getStringExtra("update_release_url") ?: "https://github.com/Nessuno6/OpenGallery/releases/latest"
 
             val info = UpdateInfo(
                 currentVersion = BuildConfig.VERSION_NAME,
@@ -383,36 +413,25 @@ private fun OcrMigrationPromptHost(settingsViewModel: SettingsViewModel) {
     // Only prompt existing users who already completed onboarding, have OCR enabled,
     // haven't downloaded PP-OCRv5 yet, and haven't dismissed this one-time notice.
     if (canShowOverUpdate && onboardingCompleted && ocrEnabled && !ocrModelDownloaded && !promptShown && !isDownloading) {
-        androidx.compose.material3.AlertDialog(
+        OneUiDialog(
             onDismissRequest = { settingsViewModel.dismissOcrMigrationPrompt() },
-            title = {
-                androidx.compose.material3.Text(
-                    text = androidx.compose.ui.res.stringResource(R.string.dialog_ocr_migration_title)
+            title = androidx.compose.ui.res.stringResource(R.string.dialog_ocr_migration_title),
+            buttons = {
+                OneUiTextButton(
+                    text = androidx.compose.ui.res.stringResource(R.string.dialog_ocr_migration_later),
+                    onClick = { settingsViewModel.dismissOcrMigrationPrompt() },
+                )
+                OneUiTextButton(
+                    text = androidx.compose.ui.res.stringResource(R.string.dialog_ocr_migration_download),
+                    onClick = { settingsViewModel.acceptOcrMigrationDownload() },
                 )
             },
-            text = {
-                androidx.compose.material3.Text(
-                    text = androidx.compose.ui.res.stringResource(R.string.dialog_ocr_migration_msg)
-                )
-            },
-            confirmButton = {
-                androidx.compose.material3.TextButton(
-                    onClick = { settingsViewModel.acceptOcrMigrationDownload() }
-                ) {
-                    androidx.compose.material3.Text(
-                        text = androidx.compose.ui.res.stringResource(R.string.dialog_ocr_migration_download)
-                    )
-                }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(
-                    onClick = { settingsViewModel.dismissOcrMigrationPrompt() }
-                ) {
-                    androidx.compose.material3.Text(
-                        text = androidx.compose.ui.res.stringResource(R.string.dialog_ocr_migration_later)
-                    )
-                }
-            }
-        )
+        ) {
+            androidx.compose.material3.Text(
+                text = androidx.compose.ui.res.stringResource(R.string.dialog_ocr_migration_msg),
+                style = com.inferno.gallery.ui.oneui.OneUi.type.body,
+                color = com.inferno.gallery.ui.oneui.OneUi.colors.onSurfaceVariant,
+            )
+        }
     }
 }
