@@ -2,8 +2,11 @@ package com.inferno.gallery.workers
 
 import android.content.Context
 import android.location.Geocoder
+import android.net.Uri
 import android.os.Build
+import android.provider.MediaStore
 import android.util.Log
+import androidx.exifinterface.media.ExifInterface
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.inferno.gallery.data.db.DatabaseProvider
@@ -15,6 +18,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.Locale
 import kotlin.coroutines.resume
+import kotlin.math.roundToInt
 
 class ReverseGeocodeWorker(
     appContext: Context,
@@ -23,12 +27,58 @@ class ReverseGeocodeWorker(
 
     companion object {
         private const val TAG = "ReverseGeocodeWorker"
-        private const val NO_GPS_PREFS = "reverse_geocode_no_gps_checked"
+        // v2 invalidates prior cache built before ACCESS_MEDIA_LOCATION + MediaStore.setRequireOriginal
+        private const val NO_GPS_PREFS = "reverse_geocode_no_gps_checked_v2"
+        private const val MAX_UNIQUE_CELLS_PER_RUN = 200
 
         fun buildConstraints(): androidx.work.Constraints = androidx.work.Constraints.Builder()
             .setRequiresBatteryNotLow(true)
             .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
             .build()
+
+        /**
+         * Reads unredacted EXIF GPS coordinates across all folders (including Restored from Google Drive,
+         * Downloads, WhatsApp, etc.) by opening [MediaStore.setRequireOriginal] via ContentResolver first.
+         */
+        fun readExifLatLong(context: Context, uriString: String, filePath: String): Pair<Double, Double>? {
+            val uri = uriString.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
+            if (uri != null && uri.scheme == "content") {
+                val originalUri = runCatching { MediaStore.setRequireOriginal(uri) }.getOrDefault(uri)
+                val fromOriginal = runCatching {
+                    context.contentResolver.openInputStream(originalUri)?.use { stream ->
+                        ExifInterface(stream).latLong
+                    }
+                }.getOrNull()
+                if (fromOriginal != null && fromOriginal.size >= 2 && (fromOriginal[0] != 0.0 || fromOriginal[1] != 0.0)) {
+                    return fromOriginal[0] to fromOriginal[1]
+                }
+
+                if (originalUri != uri) {
+                    val fromStandard = runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            ExifInterface(stream).latLong
+                        }
+                    }.getOrNull()
+                    if (fromStandard != null && fromStandard.size >= 2 && (fromStandard[0] != 0.0 || fromStandard[1] != 0.0)) {
+                        return fromStandard[0] to fromStandard[1]
+                    }
+                }
+            }
+
+            if (filePath.isNotEmpty()) {
+                val file = File(filePath)
+                if (file.exists()) {
+                    val fromFile = runCatching { ExifInterface(filePath).latLong }.getOrNull()
+                    if (fromFile != null && fromFile.size >= 2 && (fromFile[0] != 0.0 || fromFile[1] != 0.0)) {
+                        return fromFile[0] to fromFile[1]
+                    }
+                }
+            }
+            return null
+        }
+
+        private fun gridCellKey(lat: Double, lon: Double): String =
+            "${(lat * 100.0).roundToInt()},${(lon * 100.0).roundToInt()}"
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
@@ -53,22 +103,10 @@ class ReverseGeocodeWorker(
                 for (batch in needsGps.chunked(batchSize)) {
                     if (isStopped) break
                     val updates = batch.mapNotNull { entity ->
-                        try {
-                            val file = if (entity.filePath.isNotEmpty()) File(entity.filePath) else null
-                            if (file != null && file.exists()) {
-                                val exif = androidx.exifinterface.media.ExifInterface(entity.filePath)
-                                val latLong = exif.latLong
-                                if (latLong != null && latLong.size >= 2 && (latLong[0] != 0.0 || latLong[1] != 0.0)) {
-                                    entity.copy(latitude = latLong[0], longitude = latLong[1])
-                                } else {
-                                    newlyCheckedNoGps.add(entity.id to entity.dateModified)
-                                    null
-                                }
-                            } else {
-                                newlyCheckedNoGps.add(entity.id to entity.dateModified)
-                                null
-                            }
-                        } catch (_: Exception) {
+                        val coords = readExifLatLong(applicationContext, entity.uriString, entity.filePath)
+                        if (coords != null) {
+                            entity.copy(latitude = coords.first, longitude = coords.second)
+                        } else {
                             newlyCheckedNoGps.add(entity.id to entity.dateModified)
                             null
                         }
@@ -87,7 +125,7 @@ class ReverseGeocodeWorker(
             }
             if (isStopped) return@withContext Result.retry()
 
-            // STEP 2: Now find all geotagged photos that haven't been reverse-geocoded into place names
+            // STEP 2: Reverse-geocode all ungeocoded geotagged photos across ALL folders using ~1.1km spatial grid caching
             val allGeotagged = mediaDao.getGeotaggedMedia()
             if (allGeotagged.isEmpty()) {
                 Log.d(TAG, "No geotagged media found in database.")
@@ -101,37 +139,46 @@ class ReverseGeocodeWorker(
                 return@withContext Result.success()
             }
 
-            Log.d(TAG, "Reverse geocoding ${toProcess.size} geotagged photos...")
             val geocoder = if (Geocoder.isPresent()) Geocoder(applicationContext, Locale.getDefault()) else null
-            val chunk = toProcess.take(250)
-            val locations = mutableListOf<GeocodedLocation>()
+            val groupedByCell = toProcess
+                .filter { it.latitude != null && it.longitude != null }
+                .groupBy { gridCellKey(it.latitude!!, it.longitude!!) }
 
-            for (media in chunk) {
+            Log.d(TAG, "Reverse geocoding ${toProcess.size} photos across ${groupedByCell.size} unique ~1km cells...")
+            val cellsToProcess = groupedByCell.entries.take(MAX_UNIQUE_CELLS_PER_RUN)
+            val pendingInsert = mutableListOf<GeocodedLocation>()
+
+            for ((_, cellPhotos) in cellsToProcess) {
                 if (isStopped) break
-                val lat = media.latitude
-                val lon = media.longitude
-                if (lat != null && lon != null) {
-                    val placeName = if (geocoder != null) {
-                        getPlaceName(geocoder, lat, lon)
-                    } else null
+                val rep = cellPhotos.first()
+                val lat = rep.latitude ?: continue
+                val lon = rep.longitude ?: continue
 
-                    val resolvedPlace = placeName ?: String.format(Locale.US, "Location (%.2f, %.2f)", lat, lon)
-                    locations.add(
+                val placeName = if (geocoder != null) {
+                    getPlaceName(geocoder, lat, lon)
+                } else null
+
+                val resolvedPlace = placeName ?: String.format(Locale.US, "Location (%.2f, %.2f)", lat, lon)
+                for (photo in cellPhotos) {
+                    pendingInsert.add(
                         GeocodedLocation(
-                            mediaId = media.id,
+                            mediaId = photo.id,
                             placeName = resolvedPlace,
                             adminArea = null
                         )
                     )
                 }
+                if (pendingInsert.size >= 250) {
+                    placesDao.insertGeocodedLocations(pendingInsert.toList())
+                    pendingInsert.clear()
+                }
             }
 
-            if (locations.isNotEmpty()) {
-                placesDao.insertGeocodedLocations(locations)
-                Log.d(TAG, "Successfully inserted ${locations.size} reverse-geocoded locations.")
+            if (pendingInsert.isNotEmpty()) {
+                placesDao.insertGeocodedLocations(pendingInsert)
             }
 
-            if (toProcess.size > chunk.size) {
+            if (groupedByCell.size > cellsToProcess.size) {
                 return@withContext Result.retry()
             }
 

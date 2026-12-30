@@ -5,6 +5,8 @@
     <!-- Media permissions: API 33+ uses granular media permissions -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <!-- Required on Android 10+ (Scoped Storage) to read unredacted EXIF GPS from all folders (e.g. Restored from Google Drive) -->
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
 
     <!-- Fallback for API 31-32 (our minSdk is 31) -->
     <uses-permission

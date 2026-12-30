@@ -3356,21 +3356,19 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
                     for (batch in needsGps.chunked(batchSize)) {
                         val updates = batch.mapNotNull { entity ->
-                            try {
-                                val file = if (entity.filePath.isNotEmpty()) java.io.File(entity.filePath) else null
-                                if (file != null && file.exists()) {
-                                    val exif = androidx.exifinterface.media.ExifInterface(entity.filePath)
-                                    val latLong = exif.latLong
-                                    if (latLong != null) {
-                                        entity.copy(latitude = latLong[0], longitude = latLong[1])
-                                    } else null
-                                } else null
-                            } catch (_: Exception) { null }
+                            val coords = ReverseGeocodeWorker.readExifLatLong(
+                                context = getApplication(),
+                                uriString = entity.uriString,
+                                filePath = entity.filePath,
+                            )
+                            if (coords != null) {
+                                entity.copy(latitude = coords.first, longitude = coords.second)
+                            } else null
                         }
 
                         if (updates.isNotEmpty()) {
                             database.mediaDao().insertAll(updates)
-                            if (!publishedInitialBatch) {
+                            if (!publishedInitialBatch || processed % 500 < batchSize) {
                                 publishedInitialBatch = true
                                 loadGeotaggedMedia()
                             }

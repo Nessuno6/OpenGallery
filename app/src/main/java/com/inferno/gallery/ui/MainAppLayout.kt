@@ -489,6 +489,7 @@ fun MainAppLayout(
                                 Manifest.permission.READ_MEDIA_IMAGES,
                                 Manifest.permission.READ_MEDIA_VIDEO,
                                 Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+                                Manifest.permission.ACCESS_MEDIA_LOCATION,
                             )
                         )
                     } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -496,10 +497,16 @@ fun MainAppLayout(
                             arrayOf(
                                 Manifest.permission.READ_MEDIA_IMAGES,
                                 Manifest.permission.READ_MEDIA_VIDEO,
+                                Manifest.permission.ACCESS_MEDIA_LOCATION,
                             )
                         )
                     } else {
-                        permissionLauncher.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE))
+                        permissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.READ_EXTERNAL_STORAGE,
+                                Manifest.permission.ACCESS_MEDIA_LOCATION,
+                            )
+                        )
                     }
                 }
             },
@@ -518,6 +525,20 @@ fun MainAppLayout(
             modifier = modifier,
         )
         return
+    }
+
+    // ── Ensure ACCESS_MEDIA_LOCATION is granted for existing installs so EXIF GPS is unredacted across all folders ──
+    val mediaLocationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.scanGpsMetadata()
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_MEDIA_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            mediaLocationLauncher.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
+        }
     }
 
     // ── Shared One UI 9 Haze State & Navigation Helpers ────────────────────
