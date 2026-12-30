@@ -193,41 +193,36 @@ fun OneUiDialog(
     val c = OneUi.colors
     val density = LocalDensity.current
     val cornerPx = with(density) { 26.dp.toPx() }
-    val blurRadiusPx = with(density) { OneUiGlassBlur.toPx().toInt() }
 
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
-        var activeTier by remember { mutableStateOf(BlurTier.Solid) }
         val view = LocalView.current
 
-        DisposableEffect(view, cornerPx, blurRadiusPx) {
+        DisposableEffect(view, cornerPx) {
             val dialogWindow = (view.parent as? DialogWindowProvider)?.window
-            var windowBlur: OneUiWindowBlur? = null
             if (dialogWindow != null) {
-                dialogWindow.setBackgroundDrawable(RoundedOutlineDrawable(cornerPx))
-                dialogWindow.setWindowAnimations(0)
-                windowBlur = OneUiWindowBlur(
-                    window = dialogWindow,
-                    androidRadiusPx = blurRadiusPx,
-                    cornerPx = cornerPx,
-                    onTier = { tier -> activeTier = tier },
-                ).also { it.install() }
+                runCatching {
+                    dialogWindow.setBackgroundDrawable(RoundedOutlineDrawable(cornerPx))
+                    dialogWindow.setWindowAnimations(0)
+                    dialogWindow.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                    dialogWindow.setDimAmount(if (c.isDark) 0.62f else 0.42f)
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                        val lp = dialogWindow.attributes
+                        lp.blurBehindRadius = with(density) { 18.dp.toPx().toInt() }
+                        dialogWindow.attributes = lp
+                    }
+                }
             }
-            onDispose {
-                windowBlur?.uninstall()
-            }
+            onDispose {}
         }
 
         val visibleState = remember { MutableTransitionState(false) }
         LaunchedEffect(Unit) { visibleState.targetState = true }
 
-        val cardBg = when (activeTier) {
-            BlurTier.Android -> c.glass
-            BlurTier.Samsung -> if (c.isDark) c.surface.copy(alpha = 0.40f) else c.surface.copy(alpha = 0.55f)
-            BlurTier.Solid -> c.surface.copy(alpha = 0.96f)
-        }
-        val borderMod = when (activeTier) {
-            BlurTier.Samsung -> Modifier // Samsung tier: no white rim / hairline border (05 §C6)
-            else -> Modifier.border(1.dp, c.glassRim, OneUiShapes.Card)
+        val cardBg = c.surface
+        val borderMod = if (c.isDark) {
+            Modifier.border(0.75.dp, c.divider, OneUiShapes.Card)
+        } else {
+            Modifier
         }
 
         AnimatedVisibility(

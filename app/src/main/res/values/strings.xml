@@ -939,20 +939,20 @@ You will not be able to scan new photos for text until you download them again. 
     <string name="setting_typography_title">Typography</string>
     <string name="setting_corner_radius_dp">%1$d dp</string>
     <string name="setting_default_startup_tab">Default Startup Tab</string>
-    <string name="setting_default_startup_tab_sub">Choose which tab opens first when launching Photon Gallery</string>
+    <string name="setting_default_startup_tab_sub">Choose which tab opens first when launching Open Gallery</string>
     <string name="setting_media_viewer_playback_title">Media Viewer &amp; Playback</string>
     <string name="setting_backup_restore_title">Backup &amp; Restore</string>
     <string name="setting_backup_title">Backup Settings</string>
     <string name="setting_backup_sub">Export preferences, theme, and layout choices to a JSON file</string>
     <string name="setting_restore_title">Restore Settings</string>
-    <string name="setting_restore_sub">Import preferences from a saved Photon Gallery backup file</string>
+    <string name="setting_restore_sub">Import preferences from a saved Open Gallery backup file</string>
     <string name="toast_backup_open_failed">Could not open destination file</string>
     <string name="toast_backup_success">Settings backed up successfully</string>
     <string name="toast_backup_failed">Failed to back up settings</string>
     <string name="toast_restore_read_failed">Could not read backup file</string>
     <string name="toast_restore_success">Restored %1$d settings</string>
     <string name="toast_restore_failed">Failed to restore settings</string>
-    <string name="privacy_dialog_body">Photon Gallery is built with a privacy-first approach.\n\n• All Smart Search, face detection, and OCR processing happens completely on your device.\n\n• No telemetry, usage statistics, tracking analytics, or personal data is collected or uploaded to any remote servers.\n\n• The application source code is fully open for anyone to inspect.</string>
+    <string name="privacy_dialog_body">Open Gallery is built with a privacy-first approach.\n\n• All search, face recognition, and OCR processing runs on-device via System Intelligence (or optional local fallback).\n\n• No telemetry, usage statistics, tracking analytics, or personal data is collected or uploaded to remote servers.\n\n• Open Gallery is an unofficial GPL-3.0 fork of Photon Gallery by Bn5prS.</string>
     <string name="ai_privacy_banner_title" formatted="false">100% On-Device &amp; Open Source</string>
     <string name="ai_privacy_banner_desc">These AI models are open source and completely optional. You only need to download them once. All photo scanning, text recognition, and face clustering run entirely on your device—no images or personal data will ever be sent to any cloud or external server.</string>
     <string name="ai_indexing_scope_title">Indexing Scope</string>
@@ -1022,7 +1022,7 @@ You will not be able to scan new photos for text until you download them again. 
     <string name="ai_smart_indexing_progress">Indexing photos with AI…</string>
     <string name="ai_smart_indexing_complete">AI indexing complete</string>
     <string name="applock_title">App Lock</string>
-    <string name="applock_sub">Require PIN or fingerprint to open Photon Gallery</string>
+    <string name="applock_sub">Require PIN or fingerprint to open Open Gallery</string>
     <string name="applock_biometric_title">Biometric Unlock</string>
     <string name="applock_biometric_sub">Use fingerprint or face to unlock the app</string>
     <string name="applock_no_biometrics_toast">No biometrics enrolled on this device</string>
@@ -1162,7 +1162,7 @@ You will not be able to scan new photos for text until you download them again. 
     <string name="ai_folders_delete_confirm">Delete</string>
     <string name="language_system_settings_link">System Language Settings ↗</string>
     <string name="toolbar_tools_count">%1$d/6 tools</string>
-    <string name="applock_locked_title">Photon Gallery Locked</string>
+    <string name="applock_locked_title">Open Gallery Locked</string>
     <string name="applock_lockout_wait">Too many attempts. Try again in %1$ds</string>
     <string name="applock_prompt_pin_biometric">Enter your 4-digit PIN or tap fingerprint</string>
     <string name="applock_prompt_pin_only">Enter your 4-digit PIN to unlock</string>
@@ -1174,7 +1174,7 @@ You will not be able to scan new photos for text until you download them again. 
     <string name="applock_create_title">Create App Lock PIN</string>
     <string name="applock_confirm_pin_title">Confirm Your PIN</string>
     <string name="applock_verify_current_sub">Enter your current 4-digit App Lock PIN</string>
-    <string name="applock_choose_new_sub">Choose a 4-digit PIN to protect Photon Gallery</string>
+    <string name="applock_choose_new_sub">Choose a 4-digit PIN to protect Open Gallery</string>
     <string name="applock_reenter_sub">Re-enter your 4-digit PIN to confirm</string>
     <string name="applock_step_1">Step 1 of 2: Enter PIN</string>
     <string name="applock_step_2">Step 2 of 2: Confirm PIN</string>
@@ -1191,11 +1191,11 @@ You will not be able to scan new photos for text until you download them again. 
     <string name="update_dialog_ready_sub">Download complete. Tap below to launch installer.</string>
     <string name="update_dialog_install_now">Install Now</string>
     <string name="update_dialog_uptodate_title">You\'re Up to Date!</string>
-    <string name="update_dialog_uptodate_sub">Photon Gallery %1$s is currently the newest version available.</string>
+    <string name="update_dialog_uptodate_sub">Open Gallery %1$s is currently the newest version available.</string>
     <string name="update_dialog_ok">OK</string>
     <string name="update_dialog_error_title">Update Check Failed</string>
     <string name="update_dialog_dismiss">Dismiss</string>
-    <string name="update_log_header_sub">Every Photon Gallery release, newest first</string>
+    <string name="update_log_header_sub">Every Open Gallery release, newest first</string>
     <string name="update_log_installed_badge">Installed v%1$s • Build %2$d</string>
     <string name="update_log_releases_count">%1$d releases shipped since Aug 2026</string>
     <string name="update_log_build_badge">Build %1$d</string>
@@ -1713,7 +1713,7 @@ You will not be able to scan new photos for text until you download them again. 
     <string name="people_model_required_sub" formatted="false">Face clustering runs 100% on-device for total privacy, but requires downloading the face recognition model (~13 MB).</string>
     <string name="people_download_in_settings">Download in Settings</string>
     <string name="people_empty_title">No people recognized yet</string>
-    <string name="people_empty_sub">Photon Gallery clusters faces automatically in the background when charging. Only people appearing in at least 3 photos are grouped here to eliminate clutter.</string>
+    <string name="people_empty_sub">Open Gallery reads recognized people from System Intelligence on-device. Grant access in Gallery settings → System Intelligence or refresh after indexing completes.</string>
     <string name="people_add_name">Add name</string>
     <string name="people_rename">Rename</string>
     <string name="people_filter_sheet_title">Minimum photos</string>

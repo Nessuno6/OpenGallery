@@ -40,3 +40,13 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
+# Keep Haze backdrop blur, AndroidX Window, Room entities, and System Intelligence models
+-keep class dev.chrisbanes.haze.** { *; }
+-dontwarn dev.chrisbanes.haze.**
+-keep class androidx.window.** { *; }
+-dontwarn androidx.window.**
+-keep class com.inferno.gallery.data.si.** { *; }
+-keep class com.inferno.gallery.data.db.** { *; }
+-dontwarn android.view.SemBlurInfo**
+
+

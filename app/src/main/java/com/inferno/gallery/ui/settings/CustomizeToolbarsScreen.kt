@@ -547,7 +547,6 @@ fun CustomizeToolbarsScreen(
         }
 
         if (showTopBar) {
-            OneUiTopEdgeVeil(hazeState, Modifier.align(Alignment.TopCenter))
             OneUiBottomEdgeVeil(hazeState, Modifier.align(Alignment.BottomCenter), height = 48.dp)
         }
 

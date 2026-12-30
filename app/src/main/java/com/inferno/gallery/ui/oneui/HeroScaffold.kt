@@ -153,7 +153,9 @@ fun OneUiHeroScaffold(
             content()
         }
 
-        OneUiTopEdgeVeil(hazeState, Modifier.align(Alignment.TopCenter))
+        if (!shortHeight) {
+            OneUiTopEdgeVeil(hazeState, Modifier.align(Alignment.TopCenter))
+        }
         if (bottomBar != null) OneUiBottomEdgeVeil(hazeState, Modifier.align(Alignment.BottomCenter))
 
         // Top action pill fades in during the last 30% of the collapse.

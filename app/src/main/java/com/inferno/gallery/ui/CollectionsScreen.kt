@@ -135,11 +135,20 @@ fun CollectionsScreen(
             if (cur is androidx.lifecycle.ViewModelStoreOwner) break
             cur = cur.baseContext
         }
-        androidx.lifecycle.viewmodel.compose.viewModel(
-            viewModelStoreOwner = cur as androidx.lifecycle.ViewModelStoreOwner
-        )
+        val owner = cur as? androidx.lifecycle.ViewModelStoreOwner
+        if (owner != null) {
+            androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = owner)
+        } else {
+            androidx.lifecycle.viewmodel.compose.viewModel()
+        }
     }
     val people by peopleViewModel.allPersons.collectAsState()
+    val geotaggedMedia by viewModel.geotaggedMedia.collectAsState()
+
+    LaunchedEffect(Unit) {
+        peopleViewModel.refreshSiPeople()
+        viewModel.loadGeotaggedMedia()
+    }
 
     // ── Memories / Stories ──
     val memories by viewModel.onThisDayMemories.collectAsState()
@@ -303,10 +312,14 @@ fun CollectionsScreen(
                     )
                 }
 
-                // ── 4. Places / Locations Section (26dp map card + 86×104dp city cards) ──
+                // ── 4. Places / Locations Section (26dp real map card + 86×104dp city cards) ──
                 item(key = "section_locations") {
+                    val topGeo = remember(geotaggedMedia) {
+                        geotaggedMedia.firstOrNull { it.latitude != null && it.longitude != null }
+                    }
                     CollectionsLocationsSection(
                         placesClusters = placesClusters,
+                        topGeotaggedItem = topGeo,
                         isTablet = isMedium,
                         sideMargin = sideMargin,
                         onHeaderClick = {
@@ -522,7 +535,7 @@ private fun CollectionsStoriesSection(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         CollectionsSectionHeader(
-            title = stringResource(R.string.memories_title),
+            title = "Stories",
             sideMargin = sideMargin,
             onClick = memories.firstOrNull()?.let { first -> { onOpenMemory(first) } }
         )
@@ -1199,6 +1212,7 @@ private fun PersonPortraitCard(
 @Composable
 private fun CollectionsLocationsSection(
     placesClusters: List<BucketInfo>,
+    topGeotaggedItem: GalleryItem?,
     isTablet: Boolean,
     sideMargin: androidx.compose.ui.unit.Dp,
     onHeaderClick: () -> Unit,
@@ -1213,14 +1227,15 @@ private fun CollectionsLocationsSection(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         CollectionsSectionHeader(
-            title = stringResource(R.string.section_places),
+            title = "Locations",
             sideMargin = sideMargin,
             onClick = onHeaderClick
         )
 
-        // 26dp rounded map preview card with photo pin marker
+        // 26dp rounded real OSM map preview card with photo pin marker
         OneUiMapPreviewCard(
             topCluster = topCluster,
+            topGeotaggedItem = topGeotaggedItem,
             placesCount = placesClusters.size,
             onClick = onMapClick,
             modifier = Modifier
@@ -1252,6 +1267,7 @@ private fun CollectionsLocationsSection(
 @Composable
 private fun OneUiMapPreviewCard(
     topCluster: BucketInfo?,
+    topGeotaggedItem: GalleryItem?,
     placesCount: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -1262,44 +1278,94 @@ private fun OneUiMapPreviewCard(
     val roadColor = if (c.isDark) OneUiGray.G80 else OneUiGray.G10
     val parkColor = if (c.isDark) Color(0xFF197E70).copy(alpha = 0.20f) else Color(0xFF25B871).copy(alpha = 0.14f)
     val waterColor = if (c.isDark) Color(0xFF3E6BFF).copy(alpha = 0.18f) else Color(0xFF2FC6F5).copy(alpha = 0.16f)
+    val lat = topGeotaggedItem?.latitude
+    val lon = topGeotaggedItem?.longitude
+    val pinImageUri = topCluster?.representativeUri?.takeIf { it.isNotBlank() }
+        ?: topGeotaggedItem?.uri?.toString()
 
     Box(
         modifier = modifier
             .clip(OneUiShapes.Card)
             .background(mapBg)
-            .recoilClickable(RecoilKind.Card, OneUiShapes.Card, onClick = onClick)
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-
-            // Park zones
-            val parkPath = Path().apply {
-                moveTo(0f, 0f)
-                lineTo(w * 0.36f, 0f)
-                quadraticTo(w * 0.28f, h * 0.42f, 0f, h * 0.56f)
-                close()
+        if (lat != null && lon != null) {
+            val mapViewRef = remember { mutableStateOf<org.osmdroid.views.MapView?>(null) }
+            androidx.compose.runtime.DisposableEffect(Unit) {
+                onDispose {
+                    runCatching {
+                        mapViewRef.value?.onPause()
+                        mapViewRef.value?.onDetach()
+                    }
+                    mapViewRef.value = null
+                }
             }
-            drawPath(parkPath, parkColor)
-
-            // Water / river ribbon
-            val riverPath = Path().apply {
-                moveTo(0f, h * 0.78f)
-                quadraticTo(w * 0.35f, h * 0.58f, w * 0.68f, h * 0.72f)
-                quadraticTo(w * 0.85f, h * 0.80f, w, h * 0.56f)
-                lineTo(w, h)
-                lineTo(0f, h)
-                close()
+            androidx.compose.ui.viewinterop.AndroidView(
+                factory = { ctx ->
+                    runCatching {
+                        org.osmdroid.config.Configuration.getInstance().userAgentValue = ctx.packageName
+                    }
+                    org.osmdroid.views.MapView(ctx).apply {
+                        setTileSource(org.osmdroid.tileprovider.tilesource.TileSourceFactory.MAPNIK)
+                        setMultiTouchControls(false)
+                        zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
+                        isClickable = false
+                        isFocusable = false
+                        isEnabled = false
+                        controller.setZoom(13.0)
+                        controller.setCenter(org.osmdroid.util.GeoPoint(lat, lon))
+                        onResume()
+                        mapViewRef.value = this
+                    }
+                },
+                update = { mv ->
+                    mv.controller.setCenter(org.osmdroid.util.GeoPoint(lat, lon))
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+            if (c.isDark) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.28f))
+                )
             }
-            drawPath(riverPath, waterColor)
+        } else {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
 
-            // Subtle street grid lines
-            val stroke = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
-            drawLine(roadColor, Offset(w * 0.12f, 0f), Offset(w * 0.44f, h), strokeWidth = stroke.width)
-            drawLine(roadColor, Offset(w * 0.68f, 0f), Offset(w * 0.54f, h), strokeWidth = stroke.width)
-            drawLine(roadColor, Offset(0f, h * 0.38f), Offset(w, h * 0.48f), strokeWidth = stroke.width)
-            drawLine(roadColor, Offset(0f, h * 0.68f), Offset(w, h * 0.22f), strokeWidth = 3.dp.toPx())
+                val parkPath = Path().apply {
+                    moveTo(0f, 0f)
+                    lineTo(w * 0.36f, 0f)
+                    quadraticTo(w * 0.28f, h * 0.42f, 0f, h * 0.56f)
+                    close()
+                }
+                drawPath(parkPath, parkColor)
+
+                val riverPath = Path().apply {
+                    moveTo(0f, h * 0.78f)
+                    quadraticTo(w * 0.35f, h * 0.58f, w * 0.68f, h * 0.72f)
+                    quadraticTo(w * 0.85f, h * 0.80f, w, h * 0.56f)
+                    lineTo(w, h)
+                    lineTo(0f, h)
+                    close()
+                }
+                drawPath(riverPath, waterColor)
+
+                val stroke = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(roadColor, Offset(w * 0.12f, 0f), Offset(w * 0.44f, h), strokeWidth = stroke.width)
+                drawLine(roadColor, Offset(w * 0.68f, 0f), Offset(w * 0.54f, h), strokeWidth = stroke.width)
+                drawLine(roadColor, Offset(0f, h * 0.38f), Offset(w, h * 0.48f), strokeWidth = stroke.width)
+                drawLine(roadColor, Offset(0f, h * 0.68f), Offset(w, h * 0.22f), strokeWidth = 3.dp.toPx())
+            }
         }
+
+        // Transparent tap interceptor so map card clicks open full PhotoMapScreen cleanly
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .recoilClickable(RecoilKind.Card, OneUiShapes.Card, onClick = onClick)
+        )
 
         // Centered photo pin marker
         Column(
@@ -1317,16 +1383,16 @@ private fun OneUiMapPreviewCard(
                     .background(c.surfaceContainer),
                 contentAlignment = Alignment.Center
             ) {
-                if (topCluster != null && topCluster.representativeUri.isNotBlank()) {
+                if (!pinImageUri.isNullOrBlank()) {
                     AsyncImage(
-                        model = remember(topCluster.representativeUri) {
+                        model = remember(pinImageUri) {
                             ImageRequest.Builder(context)
-                                .data(Uri.parse(topCluster.representativeUri))
+                                .data(Uri.parse(pinImageUri))
                                 .size(220)
                                 .crossfade(true)
                                 .build()
                         },
-                        contentDescription = topCluster.bucketName,
+                        contentDescription = topCluster?.bucketName ?: stringResource(R.string.explore_map),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -1540,7 +1606,7 @@ private fun PortraitCategoryCard(
     }
 }
 
-// ── 7. Grouped 26dp One UI Utilities & Studio Cards ──────────────────────────
+// ── 7. Compact One UI Quick Tools Capsule Strip (Samsung Gallery style) ──────
 
 @Composable
 private fun CollectionsUtilitiesAndToolsSection(
@@ -1557,115 +1623,48 @@ private fun CollectionsUtilitiesAndToolsSection(
     onTrash: () -> Unit
 ) {
     val context = LocalContext.current
-    val c = OneUi.colors
     val formattedFreeSize = remember(reclaimableBytes) {
         if (reclaimableBytes > 0L) Formatter.formatShortFileSize(context, reclaimableBytes) else ""
     }
-    val cleanUpValue = if (reclaimableBytes > 0L) {
-        stringResource(R.string.cleanup_can_free, formattedFreeSize)
-    } else null
-
-    val vaultSummary = if (vaultItemCount > 0) {
-        stringResource(R.string.vault_status_protected) + " · $vaultItemCount"
+    val cleanLabel = if (formattedFreeSize.isNotEmpty()) {
+        "${stringResource(R.string.utility_clean_up)} · $formattedFreeSize"
     } else {
-        stringResource(R.string.vault_status_protected)
+        stringResource(R.string.utility_clean_up)
+    }
+    val trashLabel = if (trashCount > 0) {
+        "${stringResource(R.string.album_trash)} · $trashCount"
+    } else {
+        stringResource(R.string.album_trash)
+    }
+    val vaultLabel = if (vaultItemCount > 0) {
+        "${stringResource(R.string.album_vault)} · $vaultItemCount"
+    } else {
+        stringResource(R.string.album_vault)
     }
 
-    val trashSummary = if (trashCount > 0) {
-        stringResource(
-            if (trashCount == 1) R.string.media_count_single else R.string.media_count_multiple,
-            trashCount
-        )
-    } else null
-
-    val utilitiesCard: @Composable (Modifier) -> Unit = { mod ->
-        OneUiCardGroup(modifier = mod) {
-            OneUiListRow(
-                title = stringResource(R.string.utility_clean_up),
-                value = cleanUpValue,
-                summary = if (cleanUpValue == null) stringResource(R.string.tool_sub_duplicates) else null,
-                leadingIcon = painterResource(R.drawable.ic_ms_cleaning_services), // ONEUI-FALLBACK: cleaning_services
-                leadingCircleColor = c.positive,
-                showDivider = true,
-                onClick = onDuplicateCleaner
-            )
-            OneUiListRow(
-                title = stringResource(R.string.album_vault),
-                summary = vaultSummary,
-                leadingIcon = OneUiIcons.painter(OneUiIcons.Lock),
-                leadingCircleColor = c.accent,
-                showDivider = true,
-                onClick = onVault
-            )
-            OneUiListRow(
-                title = stringResource(R.string.album_trash),
-                summary = trashSummary,
-                leadingIcon = OneUiIcons.painter(OneUiIcons.Delete),
-                leadingCircleColor = c.negative,
-                showDivider = false,
-                onClick = onTrash
-            )
-        }
-    }
-
-    val studioCard: @Composable (Modifier) -> Unit = { mod ->
-        OneUiCardGroup(modifier = mod) {
-            OneUiListRow(
-                title = stringResource(R.string.action_collage),
-                summary = stringResource(R.string.tool_sub_layouts),
-                leadingIcon = painterResource(R.drawable.ic_ms_dashboard), // ONEUI-FALLBACK: dashboard
-                leadingCircleColor = Color(0xFF8A5CFF),
-                showDivider = true,
-                onClick = onCollage
-            )
-            OneUiListRow(
-                title = stringResource(R.string.action_stitch),
-                summary = stringResource(R.string.tool_sub_merge),
-                leadingIcon = painterResource(R.drawable.ic_ms_merge), // ONEUI-FALLBACK: merge
-                leadingCircleColor = Color(0xFF2FC6F5),
-                showDivider = true,
-                onClick = onStitch
-            )
-            OneUiListRow(
-                title = stringResource(R.string.action_edit),
-                summary = stringResource(R.string.tool_sub_adjust),
-                leadingIcon = OneUiIcons.painter(OneUiIcons.Edit),
-                leadingCircleColor = c.warning,
-                showDivider = false,
-                onClick = onEditor
-            )
-        }
-    }
+    val toolChips = listOf(
+        QuickFilterChipItem(cleanLabel, OneUiIcons.Clean, onDuplicateCleaner),
+        QuickFilterChipItem(vaultLabel, OneUiIcons.Lock, onVault),
+        QuickFilterChipItem(trashLabel, OneUiIcons.Delete, onTrash),
+        QuickFilterChipItem(stringResource(R.string.action_collage), R.drawable.ic_ms_dashboard, onCollage),
+        QuickFilterChipItem(stringResource(R.string.action_stitch), R.drawable.ic_ms_merge, onStitch),
+        QuickFilterChipItem(stringResource(R.string.action_edit), OneUiIcons.Edit, onEditor),
+    )
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = sideMargin),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        CollectionsSectionHeader(
-            title = stringResource(R.string.section_utilities_spaces),
-            sideMargin = sideMargin
-        )
-
-        if (isExpanded) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = sideMargin),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                utilitiesCard(Modifier.weight(1f))
-                studioCard(Modifier.weight(1f))
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = sideMargin),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                utilitiesCard(Modifier.fillMaxWidth())
-                studioCard(Modifier.fillMaxWidth())
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            toolChips.forEach { chip ->
+                CollectionsFilterChip(item = chip)
             }
         }
     }

@@ -1186,11 +1186,13 @@ fun SettingsScreen(
                     showDivider = true,
                     onClick = { selectSection("System Intelligence") }
                 )
-                GallerySettingsNavRow(
-                    title = stringResource(R.string.smart_search),
-                    showDivider = true,
-                    onClick = { selectSection("Smart Search & OCR") }
-                )
+                if (!(useSystemIntelligence && siStatus.isConnected)) {
+                    GallerySettingsNavRow(
+                        title = stringResource(R.string.smart_search),
+                        showDivider = true,
+                        onClick = { selectSection("Smart Search & OCR") }
+                    )
+                }
                 GallerySettingsToggleRow(
                     title = stringResource(R.string.ai_engine_cutout_title),
                     checked = viewerSubjectCutoutEnabled,
@@ -1406,7 +1408,8 @@ fun SettingsScreen(
                                 onSyncPeople = { viewModel.syncPeopleWithSystemIntelligence() },
                                 onClearSyncMessage = { viewModel.clearSiSyncMessage() },
                                 onToggleLocalFallback = { localFallbackExpanded = !localFallbackExpanded },
-                                onOpenLocalAiSettings = { selectSection("Smart Search & OCR") }
+                                onOpenLocalAiSettings = { selectSection("Smart Search & OCR") },
+                                showLocalFallbackSection = !(useSystemIntelligence && siStatus.isConnected)
                             )
                         }
                     }
@@ -3058,6 +3061,8 @@ fun SettingsScreen(
                             val displayClipPending = (displayClipTotal - displayClipIndexed).coerceAtLeast(0)
 
                             val anyModelDownloaded = ocrModelDownloaded || faceModelDownloaded || smartSearchModelDownloaded
+                            val siHandlesCoreAi = useSystemIntelligence && siStatus.isConnected
+                            if (!siHandlesCoreAi) {
                             val activeEnginePairs = buildList {
                                 if (ocrModelDownloaded && ocrTotal > 0) add(ocrIndexed to ocrTotal)
                                 if (faceModelDownloaded && faceTotal > 0) add(faceProcessed to faceTotal)
@@ -3352,6 +3357,7 @@ fun SettingsScreen(
                                     ModelLinkItem("PP-OCRv5 Det (HF)", "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx")
                                 )
                             )
+                            }
 
                             // ── Section Header: Photo viewer tools ──
                             Text(
@@ -4251,9 +4257,7 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    if (!isFloatingPanel) {
-                        OneUiTopEdgeVeil(subpageHazeState, Modifier.align(Alignment.TopCenter))
-                    }
+                    // Static OneUiSettingsSubpageHeader sits above detailPane; never overlay OneUiTopEdgeVeil over it.
                     OneUiBottomEdgeVeil(
                         subpageHazeState,
                         Modifier.align(Alignment.BottomCenter),

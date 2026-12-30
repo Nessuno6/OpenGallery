@@ -2224,8 +2224,7 @@ private fun OneUiGalleryTopChrome(
                             val titleText = when (currentRoute) {
                                 "videos" -> stringResource(R.string.album_videos)
                                 "albums" -> stringResource(R.string.nav_albums)
-                                "collections" -> stringResource(R.string.nav_collections)
-                                else -> "" // Samsung Gallery Pictures has no top-left title (clean full-bleed)
+                                else -> "" // Samsung Gallery Pictures & Collections have no top-left title
                             }
                             if (titleText.isNotEmpty()) {
                                 Text(

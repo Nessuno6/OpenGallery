@@ -374,8 +374,15 @@ class SystemIntelligenceClient internal constructor(
 
     // ── Option A People APIs ───────────────────────────────────────────────────────────────
 
+    private val legacyPersonNamesById = java.util.concurrent.ConcurrentHashMap<Long, String>()
+
     /**
      * Returns System Intelligence's ArcFace 512-d person clusters.
+     *
+     * Prefers the Option A `/people` endpoint (System Intelligence v2.33.0+ with exact face IDs
+     * and upright portrait `person_avatar/<id>` URIs). If the installed System Intelligence version
+     * does not yet expose `/people` (e.g. v2.32.1), automatically falls back to `export_people_sync`
+     * + fast FTS5 cover photo lookup so all named people still load immediately.
      */
     suspend fun getPeople(
         includeHidden: Boolean = false,
@@ -383,10 +390,48 @@ class SystemIntelligenceClient internal constructor(
     ): List<SiPerson> = withContext(ioDispatcher) {
         if (!backend.isInstalled() || !backend.hasRuntimePermission()) return@withContext emptyList()
         try {
-            backend.queryPeople(
+            val direct = backend.queryPeople(
                 includeHidden = includeHidden,
                 includeSingleDay = includeSingleDay,
             )
+            if (direct.isNotEmpty()) {
+                return@withContext direct
+            }
+            // Compatibility fallback for System Intelligence <= v2.32.1 (before /people endpoint)
+            val syncJson = backend.callMethod(METHOD_EXPORT_PEOPLE_SYNC, null, emptyMap())
+                ?.str("json")
+                ?.takeIf { it.isNotBlank() }
+                ?: backend.queryPeopleSyncFallback()?.takeIf { it.isNotBlank() }
+                ?: return@withContext emptyList()
+
+            val entries = parsePeopleSyncJson(syncJson)
+                .filter { entry ->
+                    (includeHidden || !entry.isHidden) && (entry.isNamed && entry.name.isNotBlank())
+                }
+                .sortedByDescending { it.photoCount }
+
+            legacyPersonNamesById.clear()
+            entries.mapIndexed { idx, entry ->
+                val syntheticId = LEGACY_SI_PERSON_ID_BASE + idx + 1L
+                legacyPersonNamesById[syntheticId] = entry.name
+                val coverUri = runCatching {
+                    backend.querySearch(entry.name, TYPE_PHOTO, semantic = false, limit = 1)
+                        .firstOrNull { it.uri.isNotBlank() }
+                        ?.uri
+                        .orEmpty()
+                }.getOrDefault("")
+                SiPerson(
+                    id = syntheticId,
+                    name = entry.name,
+                    isNamed = entry.isNamed,
+                    relationship = entry.relationship,
+                    isHidden = entry.isHidden,
+                    photoCount = entry.photoCount.coerceAtLeast(1),
+                    distinctDays = if (entry.photoCount >= 2) 2 else 1,
+                    avatarUri = coverUri,
+                    avatarScore = 1f,
+                )
+            }
         } catch (se: SecurityException) {
             Log.w(TAG, "System Intelligence getPeople blocked: ${se.message}")
             emptyList()
@@ -398,6 +443,7 @@ class SystemIntelligenceClient internal constructor(
 
     /**
      * Returns all photos/videos linked to [personId] in System Intelligence.
+     * Supports both Option A `/person_photos` and v2.32.1 FTS5 tag fallback for synthetic IDs.
      */
     suspend fun getPhotosForPerson(
         personId: Long,
@@ -407,7 +453,25 @@ class SystemIntelligenceClient internal constructor(
         if (!backend.isInstalled() || !backend.hasRuntimePermission()) return@withContext emptyList()
         val safeLimit = limit.coerceIn(1, MAX_PERSON_PHOTOS_LIMIT)
         try {
-            backend.queryPersonPhotos(personId = personId, limit = safeLimit)
+            if (personId < LEGACY_SI_PERSON_ID_BASE) {
+                val direct = backend.queryPersonPhotos(personId = personId, limit = safeLimit)
+                if (direct.isNotEmpty()) return@withContext direct
+            }
+            val fallbackName = legacyPersonNamesById[personId] ?: return@withContext emptyList()
+            val hits = backend.querySearch(fallbackName, TYPE_PHOTO, semantic = false, limit = safeLimit)
+            hits.map { hit ->
+                SiPersonPhoto(
+                    itemId = hit.itemId,
+                    mediaStoreId = hit.mediaStoreId,
+                    uri = hit.uri,
+                    title = hit.title,
+                    path = hit.path,
+                    mimeType = hit.mimeType,
+                    timestampMs = hit.timestampMs,
+                    confidence = hit.score.toFloat(),
+                    frameTimeUs = 0L,
+                )
+            }
         } catch (se: SecurityException) {
             Log.w(TAG, "System Intelligence getPhotosForPerson blocked: ${se.message}")
             emptyList()
@@ -635,6 +699,7 @@ class SystemIntelligenceClient internal constructor(
         const val DEFAULT_STATUS_TIMEOUT_MS = 3_000L
         const val MAX_PROVIDER_LIMIT = 500
         const val MAX_PERSON_PHOTOS_LIMIT = 2_000
+        internal const val LEGACY_SI_PERSON_ID_BASE = 900_000_000L
 
         const val PEOPLE_URI_STRING = "content://$AUTHORITY/$PATH_PEOPLE"
 

@@ -338,8 +338,7 @@ fun PickerScreen(
             }
         }
 
-        // Progressive edge veils
-        OneUiTopEdgeVeil(hazeState = hazeState, modifier = Modifier.align(Alignment.TopCenter))
+        // Progressive bottom edge veil (static top header sits above grid, so no top veil over header)
         if (allowMultiple && selectedUris.isNotEmpty()) {
             OneUiBottomEdgeVeil(hazeState = hazeState, modifier = Modifier.align(Alignment.BottomCenter))
         }
