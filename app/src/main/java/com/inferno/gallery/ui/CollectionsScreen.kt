@@ -161,6 +161,7 @@ fun CollectionsScreen(
 
     // ── Places, Documents, Capture Modes, Utilities ──
     val placesClusters by viewModel.placesClusters.collectAsState()
+    val placeNameByMediaId by viewModel.placeNameByMediaId.collectAsState()
     val documentBuckets by viewModel.documentBuckets.collectAsState()
     val mediaTypeBuckets by viewModel.mediaTypeBuckets.collectAsState()
     val favoriteItems by viewModel.favoriteMedia.collectAsState()
@@ -315,12 +316,10 @@ fun CollectionsScreen(
 
                 // ── 4. Places / Locations Section (26dp real map card + 86×104dp city cards) ──
                 item(key = "section_locations") {
-                    val topGeo = remember(geotaggedMedia) {
-                        geotaggedMedia.firstOrNull { it.latitude != null && it.longitude != null }
-                    }
                     CollectionsLocationsSection(
                         placesClusters = placesClusters,
-                        topGeotaggedItem = topGeo,
+                        geotaggedMedia = geotaggedMedia,
+                        placeNameByMediaId = placeNameByMediaId,
                         isTablet = isMedium,
                         sideMargin = sideMargin,
                         onHeaderClick = {
@@ -1219,15 +1218,49 @@ private fun PersonPortraitCard(
 @Composable
 private fun CollectionsLocationsSection(
     placesClusters: List<BucketInfo>,
-    topGeotaggedItem: GalleryItem?,
+    geotaggedMedia: List<GalleryItem>,
+    placeNameByMediaId: Map<Long, String>,
     isTablet: Boolean,
     sideMargin: androidx.compose.ui.unit.Dp,
     onHeaderClick: () -> Unit,
     onMapClick: () -> Unit,
     onPlaceClick: (BucketInfo) -> Unit
 ) {
-    val c = OneUi.colors
-    val topCluster = placesClusters.firstOrNull()
+    // Keep map center, pin thumbnail, and pin city name 100% synchronized to the same place.
+    val resolvedPin = remember(placesClusters, geotaggedMedia, placeNameByMediaId) {
+        val validGeo = geotaggedMedia.filter { it.latitude != null && it.longitude != null }
+        val geoByUri = validGeo.associateBy { it.uri.toString() }
+        val geoByResolvedUri = validGeo.associateBy { it.resolvedUri.toString() }
+
+        // 1. Prefer the primary cluster (e.g. top city) if we have exact GPS coordinates for it
+        val matchedPair = placesClusters.firstNotNullOfOrNull { cluster ->
+            val match = geoByUri[cluster.representativeUri]
+                ?: geoByResolvedUri[cluster.representativeUri]
+                ?: validGeo.firstOrNull { item ->
+                    item.id.toLongOrNull()?.let { placeNameByMediaId[it] }
+                        ?.equals(cluster.bucketName, ignoreCase = true) == true
+                }
+            if (match != null) cluster to match else null
+        }
+
+        if (matchedPair != null) {
+            val (cluster, item) = matchedPair
+            Triple(
+                item,
+                cluster.bucketName,
+                cluster.representativeUri.takeIf { it.isNotBlank() } ?: item.resolvedUri.toString()
+            )
+        } else {
+            // 2. Fallback to the newest geotagged photo together with its own place name & thumbnail
+            val newestGeo = validGeo.firstOrNull()
+            val newestLabel = newestGeo?.id?.toLongOrNull()?.let { placeNameByMediaId[it] }
+            Triple(
+                newestGeo,
+                newestLabel,
+                newestGeo?.resolvedUri?.toString()
+            )
+        }
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1241,8 +1274,9 @@ private fun CollectionsLocationsSection(
 
         // 26dp rounded real OSM map preview card with photo pin marker
         OneUiMapPreviewCard(
-            topCluster = topCluster,
-            topGeotaggedItem = topGeotaggedItem,
+            pinGeoItem = resolvedPin.first,
+            pinLabel = resolvedPin.second,
+            pinImageUri = resolvedPin.third,
             placesCount = placesClusters.size,
             onClick = onMapClick,
             modifier = Modifier
@@ -1273,8 +1307,9 @@ private fun CollectionsLocationsSection(
 
 @Composable
 private fun OneUiMapPreviewCard(
-    topCluster: BucketInfo?,
-    topGeotaggedItem: GalleryItem?,
+    pinGeoItem: GalleryItem?,
+    pinLabel: String?,
+    pinImageUri: String?,
     placesCount: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -1282,14 +1317,9 @@ private fun OneUiMapPreviewCard(
     val context = LocalContext.current
     val c = OneUi.colors
     val mapBg = if (c.isDark) OneUiGray.G95 else OneUiGray.G01
-    val roadColor = if (c.isDark) OneUiGray.G80 else OneUiGray.G10
-    val parkColor = if (c.isDark) Color(0xFF197E70).copy(alpha = 0.20f) else Color(0xFF25B871).copy(alpha = 0.14f)
-    val waterColor = if (c.isDark) Color(0xFF3E6BFF).copy(alpha = 0.18f) else Color(0xFF2FC6F5).copy(alpha = 0.16f)
-    val lat = topGeotaggedItem?.latitude ?: 44.0678
-    val lon = topGeotaggedItem?.longitude ?: 12.5695
-    val hasExactGeo = topGeotaggedItem?.latitude != null && topGeotaggedItem.longitude != null
-    val pinImageUri = topCluster?.representativeUri?.takeIf { it.isNotBlank() }
-        ?: topGeotaggedItem?.uri?.toString()
+    val hasExactGeo = pinGeoItem?.latitude != null && pinGeoItem.longitude != null
+    val lat = pinGeoItem?.latitude ?: 45.0
+    val lon = pinGeoItem?.longitude ?: 10.0
 
     Box(
         modifier = modifier
@@ -1318,14 +1348,14 @@ private fun OneUiMapPreviewCard(
                     isClickable = false
                     isFocusable = false
                     isEnabled = false
-                    controller.setZoom(if (hasExactGeo) 13.0 else 6.0)
+                    controller.setZoom(if (hasExactGeo) 13.0 else 4.0)
                     controller.setCenter(org.osmdroid.util.GeoPoint(lat, lon))
                     onResume()
                     mapViewRef.value = this
                 }
             },
             update = { mv ->
-                mv.controller.setZoom(if (hasExactGeo) 13.0 else 6.0)
+                mv.controller.setZoom(if (hasExactGeo) 13.0 else 4.0)
                 mv.controller.setCenter(org.osmdroid.util.GeoPoint(lat, lon))
             },
             modifier = Modifier.fillMaxSize()
@@ -1336,36 +1366,6 @@ private fun OneUiMapPreviewCard(
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.28f))
             )
-        }
-        if (false) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-
-                val parkPath = Path().apply {
-                    moveTo(0f, 0f)
-                    lineTo(w * 0.36f, 0f)
-                    quadraticTo(w * 0.28f, h * 0.42f, 0f, h * 0.56f)
-                    close()
-                }
-                drawPath(parkPath, parkColor)
-
-                val riverPath = Path().apply {
-                    moveTo(0f, h * 0.78f)
-                    quadraticTo(w * 0.35f, h * 0.58f, w * 0.68f, h * 0.72f)
-                    quadraticTo(w * 0.85f, h * 0.80f, w, h * 0.56f)
-                    lineTo(w, h)
-                    lineTo(0f, h)
-                    close()
-                }
-                drawPath(riverPath, waterColor)
-
-                val stroke = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(roadColor, Offset(w * 0.12f, 0f), Offset(w * 0.44f, h), strokeWidth = stroke.width)
-                drawLine(roadColor, Offset(w * 0.68f, 0f), Offset(w * 0.54f, h), strokeWidth = stroke.width)
-                drawLine(roadColor, Offset(0f, h * 0.38f), Offset(w, h * 0.48f), strokeWidth = stroke.width)
-                drawLine(roadColor, Offset(0f, h * 0.68f), Offset(w, h * 0.22f), strokeWidth = 3.dp.toPx())
-            }
         }
 
         // Transparent tap interceptor so map card clicks open full PhotoMapScreen cleanly
@@ -1400,7 +1400,7 @@ private fun OneUiMapPreviewCard(
                                 .crossfade(true)
                                 .build()
                         },
-                        contentDescription = topCluster?.bucketName ?: stringResource(R.string.explore_map),
+                        contentDescription = pinLabel ?: stringResource(R.string.explore_map),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -1422,7 +1422,7 @@ private fun OneUiMapPreviewCard(
                     .padding(horizontal = 12.dp, vertical = 4.dp)
             ) {
                 Text(
-                    text = topCluster?.bucketName ?: stringResource(R.string.explore_map),
+                    text = pinLabel ?: stringResource(R.string.explore_map),
                     style = OneUi.type.chip.copy(fontWeight = FontWeight.SemiBold),
                     color = c.onSurface,
                     maxLines = 1
