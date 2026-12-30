@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -391,7 +392,7 @@ fun SearchScreen(
         OneUiTopEdgeVeil(hazeState, Modifier.align(Alignment.TopCenter))
         OneUiBottomEdgeVeil(hazeState, Modifier.align(Alignment.BottomCenter))
 
-        // ── Clean 64dp One UI Sub-page Top Bar (matches phone_search.png) ──
+        // ── Clean 64dp One UI Sub-page Top Bar (matches sg_03_search.png & phone_search.png) ──
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -417,17 +418,22 @@ fun SearchScreen(
 
             Spacer(modifier = Modifier.width(6.dp))
 
-            Text(
-                text = if (isQueryOrFilterActive) stringResource(R.string.nav_search) else stringResource(R.string.nav_search),
-                style = OneUi.type.subpageTitle,
-                color = c.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+            // Matches Samsung Gallery (`sg_03_search.png`): blank title when browsing suggestions; title appears with results
+            if (isQueryOrFilterActive) {
+                Text(
+                    text = "Search results",
+                    style = OneUi.type.subpageTitle,
+                    color = c.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+            }
 
-            // Subtle System Intelligence NPU status chip when connected
-            if (useSystemIntelligence && siStatus.isConnected) {
+            // Subtle System Intelligence NPU status chip when connected & viewing results
+            if (isQueryOrFilterActive && useSystemIntelligence && siStatus.isConnected) {
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)
@@ -445,7 +451,7 @@ fun SearchScreen(
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
-                        text = "System Intelligence NPU",
+                        text = "System Intelligence",
                         style = OneUi.type.caption.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.sp),
                         color = c.onSurface,
                         maxLines = 1,
@@ -454,7 +460,7 @@ fun SearchScreen(
                 Spacer(modifier = Modifier.width(6.dp))
             }
 
-            // Filter button (with count pill when active)
+            // Filter button (shown when active or searching; on empty search filters live in bottom pill ⋮ like sg_03_search.png)
             if (searchFilters.activeCount > 0) {
                 Row(
                     modifier = Modifier
@@ -483,7 +489,7 @@ fun SearchScreen(
                         color = OneUiGray.G01,
                     )
                 }
-            } else {
+            } else if (isQueryOrFilterActive) {
                 Box(
                     modifier = Modifier
                         .size(OneUiDimens.ActionSlot)
@@ -605,6 +611,7 @@ private fun ThumbZoneSearchCapsule(
 
     Row(
         modifier = Modifier
+            .widthIn(max = 720.dp)
             .fillMaxWidth()
             .padding(horizontal = 22.dp)
             .height(52.dp)
@@ -712,12 +719,42 @@ private fun EmptySearchState(
     val c = OneUi.colors
     val haptic = LocalHapticFeedback.current
     val isSearchAiBannerDismissed by viewModel.isSearchAiBannerDismissed.collectAsState()
+    val mediaTypeBuckets by viewModel.mediaTypeBuckets.collectAsState()
+    val videoCount by viewModel.videoCount.collectAsState()
+    val allAlbums by viewModel.allAlbums.collectAsState()
+    val screenshotsCount = remember(allAlbums) {
+        allAlbums.firstOrNull { it.bucketName.equals("Screenshots", ignoreCase = true) }?.itemCount ?: 0
+    }
+    val shotTypes = remember(mediaTypeBuckets, videoCount, screenshotsCount) {
+        buildList {
+            mediaTypeBuckets.forEach { b ->
+                if (b.itemCount > 0) {
+                    val label = b.bucketName.removePrefix("mediatype:")
+                        .replace("_", " ")
+                        .replaceFirstChar { it.uppercase() }
+                    add(Triple(label, b.itemCount, OneUiIcons.Camera))
+                }
+            }
+            if (videoCount > 0 && none { it.first.equals("Video", ignoreCase = true) }) {
+                add(Triple("Video", videoCount, OneUiIcons.Video))
+            }
+            if (screenshotsCount > 0 && none { it.first.equals("Screenshots", ignoreCase = true) }) {
+                add(Triple("Screenshots", screenshotsCount, OneUiIcons.ScreenCapture))
+            }
+        }.take(9)
+    }
 
-    LazyColumn(
+    Box(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 128.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentAlignment = Alignment.TopCenter,
     ) {
+        LazyColumn(
+            modifier = Modifier
+                .widthIn(max = 820.dp)
+                .fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 128.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
         // System Intelligence permission / approval prompt card
         if (useSystemIntelligence && !siPromptDismissed &&
             (siStatus.state == SiConnectionState.PERMISSION_REQUIRED || siStatus.state == SiConnectionState.APPROVAL_REQUIRED)
@@ -802,6 +839,74 @@ private fun EmptySearchState(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── Samsung Gallery Shot Types 3-column 26dp Card (`sg_03_search.png`) ──
+        if (shotTypes.isNotEmpty()) {
+            item(key = "shot_types_section") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OneUiSectionLabel(text = "Shot types")
+                    OneUiCardGroup {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                        ) {
+                            shotTypes.chunked(3).forEachIndexed { rowIdx, rowItems ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    rowItems.forEach { (label, count, iconRes) ->
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(OneUiShapes.TileSmall)
+                                                .recoilClickable(RecoilKind.List, OneUiShapes.TileSmall) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onSuggestionClick(label)
+                                                }
+                                                .padding(vertical = 10.dp, horizontal = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Icon(
+                                                painter = OneUiIcons.painter(iconRes),
+                                                contentDescription = null,
+                                                tint = c.onSurface,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Text(
+                                                text = label,
+                                                style = OneUi.type.listPrimary.copy(fontSize = 14.sp),
+                                                color = c.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = count.toString(),
+                                                style = OneUi.type.caption.copy(fontFeatureSettings = "tnum"),
+                                                color = c.onSurfaceVariant,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                    repeat(3 - rowItems.size) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                                if (rowIdx < shotTypes.chunked(3).lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 6.dp),
+                                        thickness = 0.5.dp,
+                                        color = c.divider,
+                                    )
+                                }
                             }
                         }
                     }
@@ -927,6 +1032,7 @@ private fun EmptySearchState(
                 }
             }
         }
+    }
     }
 }
 

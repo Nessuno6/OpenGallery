@@ -237,7 +237,17 @@ fun PeopleScreen(
         gridCols = savedGridCols
     }
     val effectiveGridCols = remember(gridCols, screenWidthDp) {
-        com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.adaptivePeopleGridColumns(gridCols, screenWidthDp)
+        if (screenWidthDp >= 840) 7
+        else com.inferno.gallery.ui.utils.ResponsiveLayoutHelper.adaptivePeopleGridColumns(gridCols, screenWidthDp)
+    }
+    val isTabletLayout = screenWidthDp >= 600
+    val siInstalled = remember(context) {
+        runCatching {
+            context.packageManager.getPackageInfo(
+                com.inferno.gallery.data.si.SystemIntelligenceClient.SI_PACKAGE,
+                0,
+            )
+        }.isSuccess
     }
     val peopleColumnBoost = effectiveGridCols - gridCols
     var isPinching by remember { mutableStateOf(false) }
@@ -456,7 +466,7 @@ fun PeopleScreen(
     val heroTitle = when {
         isSelectionMode && selectedIds.isEmpty() -> stringResource(R.string.people_select_title)
         isSelectionMode -> stringResource(R.string.selected_count, selectedIds.size)
-        else -> stringResource(R.string.people_title)
+        else -> "People and pets"
     }
     val heroSubtitle = when {
         isSelectionMode -> null
@@ -552,6 +562,31 @@ fun PeopleScreen(
             upIcon = OneUiIcons.painter(OneUiIcons.GoToTop),
             hazeState = hazeState,
             listState = listState,
+            compactHeader = isTabletLayout,
+            navigationIcon = if (isTabletLayout) {
+                {
+                    Box(
+                        modifier = Modifier
+                            .size(OneUiDimens.ActionSlot)
+                            .recoilClickable(RecoilKind.Button, CircleShape) {
+                                if (isSelectionMode) viewModel.clearSelection() else onBack()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = OneUiIcons.painter(if (isSelectionMode) OneUiIcons.Close else OneUiIcons.Back),
+                            contentDescription = stringResource(
+                                if (isSelectionMode) R.string.cd_clear_selection else R.string.cd_back,
+                            ),
+                            tint = c.onSurface,
+                            modifier = Modifier.size(OneUiDimens.IconSize),
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
+                }
+            } else {
+                null
+            },
         ) {
             if (isUsingSiPeople && !isSelectionMode) {
                 item(key = "si_powered_chip") {
@@ -781,6 +816,36 @@ fun PeopleScreen(
                                         onClick = { minPhotosThreshold = 1 },
                                     )
                                 }
+                                !isUsingSiPeople && siInstalled -> {
+                                    Icon(
+                                        painter = OneUiIcons.painter(OneUiIcons.SparkleAi),
+                                        contentDescription = null,
+                                        tint = c.accent,
+                                        modifier = Modifier.size(44.dp),
+                                    )
+                                    Text(
+                                        text = "Connect System Intelligence",
+                                        style = OneUi.type.sectionHeader,
+                                        color = c.onSurface,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    Text(
+                                        text = "Approve Open Gallery in System Intelligence Connected Apps to show all your named people and pets instantly.",
+                                        style = OneUi.type.body,
+                                        color = c.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    OneUiAccentButton(
+                                        text = "Open System Intelligence",
+                                        onClick = {
+                                            com.inferno.gallery.data.si.SystemIntelligenceClient.openSystemIntelligenceSettings(context)
+                                        },
+                                    )
+                                    OneUiTextButton(
+                                        text = "Refresh",
+                                        onClick = { viewModel.refreshSiPeople() },
+                                    )
+                                }
                                 !isUsingSiPeople && !isModelDownloaded -> {
                                     if (isDownloadingModel) {
                                         Text(
@@ -910,27 +975,29 @@ fun PeopleScreen(
             }
         }
 
-        // Top-Start floating glass back / cancel-selection button
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .statusBarsPadding()
-                .padding(top = OneUiDimens.TopPillTopOffset, start = OneUiDimens.TopPillEndMargin)
-                .size(OneUiDimens.TopPillHeight)
-                .oneUiGlass(hazeState, CircleShape)
-                .recoilClickable(RecoilKind.Button, CircleShape) {
-                    if (isSelectionMode) viewModel.clearSelection() else onBack()
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = OneUiIcons.painter(if (isSelectionMode) OneUiIcons.Close else OneUiIcons.Back),
-                contentDescription = stringResource(
-                    if (isSelectionMode) R.string.cd_clear_selection else R.string.cd_back,
-                ),
-                tint = c.onSurface,
-                modifier = Modifier.size(OneUiDimens.IconSize),
-            )
+        // Top-Start floating glass back / cancel-selection button (phone hero layout; tablet uses inline toolbar back)
+        if (!isTabletLayout) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(top = OneUiDimens.TopPillTopOffset, start = OneUiDimens.TopPillEndMargin)
+                    .size(OneUiDimens.TopPillHeight)
+                    .oneUiGlass(hazeState, CircleShape)
+                    .recoilClickable(RecoilKind.Button, CircleShape) {
+                        if (isSelectionMode) viewModel.clearSelection() else onBack()
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = OneUiIcons.painter(if (isSelectionMode) OneUiIcons.Close else OneUiIcons.Back),
+                    contentDescription = stringResource(
+                        if (isSelectionMode) R.string.cd_clear_selection else R.string.cd_back,
+                    ),
+                    tint = c.onSurface,
+                    modifier = Modifier.size(OneUiDimens.IconSize),
+                )
+            }
         }
 
         // Overflow menu anchored top-end

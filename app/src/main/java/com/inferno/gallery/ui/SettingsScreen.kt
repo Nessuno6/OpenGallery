@@ -1420,32 +1420,30 @@ fun SettingsScreen(
                                 title = stringResource(R.string.setting_theme_mode),
                                 items = listOf(
                                     {
-                                        Column(modifier = Modifier.padding(16.dp)) {
-                                            SingleChoiceSegmentedButtonRow(
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                SegmentedButton(
-                                                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
-                                                    onClick = { viewModel.setThemeMode(ThemeMode.SYSTEM) },
-                                                    selected = themeMode == ThemeMode.SYSTEM,
-                                                    icon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_wb_twilight), contentDescription = null) },
-                                                    label = { Text(stringResource(R.string.setting_theme_system), style = MaterialTheme.typography.labelMedium) }
-                                                )
-                                                SegmentedButton(
-                                                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
-                                                    onClick = { viewModel.setThemeMode(ThemeMode.LIGHT) },
-                                                    selected = themeMode == ThemeMode.LIGHT,
-                                                    icon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_light_mode), contentDescription = null) },
-                                                    label = { Text(stringResource(R.string.setting_theme_light), style = MaterialTheme.typography.labelMedium) }
-                                                )
-                                                SegmentedButton(
-                                                    shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
-                                                    onClick = { viewModel.setThemeMode(ThemeMode.DARK) },
-                                                    selected = themeMode == ThemeMode.DARK,
-                                                    icon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_dark_mode), contentDescription = null) },
-                                                    label = { Text(stringResource(R.string.setting_theme_dark), style = MaterialTheme.typography.labelMedium) }
-                                                )
-                                            }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            com.inferno.gallery.ui.oneui.OneUiChip(
+                                                text = stringResource(R.string.setting_theme_system),
+                                                selected = themeMode == ThemeMode.SYSTEM,
+                                                modifier = Modifier.weight(1f),
+                                                onClick = { viewModel.setThemeMode(ThemeMode.SYSTEM) }
+                                            )
+                                            com.inferno.gallery.ui.oneui.OneUiChip(
+                                                text = stringResource(R.string.setting_theme_light),
+                                                selected = themeMode == ThemeMode.LIGHT,
+                                                modifier = Modifier.weight(1f),
+                                                onClick = { viewModel.setThemeMode(ThemeMode.LIGHT) }
+                                            )
+                                            com.inferno.gallery.ui.oneui.OneUiChip(
+                                                text = stringResource(R.string.setting_theme_dark),
+                                                selected = themeMode == ThemeMode.DARK,
+                                                modifier = Modifier.weight(1f),
+                                                onClick = { viewModel.setThemeMode(ThemeMode.DARK) }
+                                            )
                                         }
                                     },
                                     {

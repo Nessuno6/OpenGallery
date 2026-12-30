@@ -154,12 +154,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         try {
             ThemeMode.valueOf(modeString)
         } catch (e: IllegalArgumentException) {
-            ThemeMode.DARK
+            ThemeMode.SYSTEM
         }
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = ThemeMode.DARK
+        initialValue = ThemeMode.SYSTEM
     )
 
     fun setThemeMode(mode: ThemeMode) {

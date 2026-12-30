@@ -174,20 +174,36 @@ fun AlbumsScreen(
     val pinchScaleScope = rememberCoroutineScope()
     val c = OneUi.colors
 
-    // Smart system covers: Recent (All) & Favourites (Favorites)
-    val recentBucket = remember(albums) {
+    // Smart system covers: Recent (All) & Favourites (Favorites) — always present like Samsung Gallery tab_albums.png
+    val totalAlbumsItemCount = remember(albums) {
+        albums.filter {
+            it.bucketName != "Trash" && it.bucketName != "Favorites" && it.bucketName != "All"
+        }.sumOf { it.itemCount }
+    }
+    val recentBucket = remember(albums, totalAlbumsItemCount) {
         albums.firstOrNull { it.bucketName == "All" }
+            ?: run {
+                val covers = albums.filter {
+                    it.bucketName != "Trash" && it.bucketName != "Favorites" && it.coverUri != Uri.EMPTY
+                }.take(3).map { it.coverUri }
+                if (totalAlbumsItemCount > 0 || covers.isNotEmpty()) {
+                    AlbumBucket(
+                        bucketName = "All",
+                        coverUri = covers.firstOrNull() ?: Uri.EMPTY,
+                        itemCount = totalAlbumsItemCount,
+                        coverUris = covers
+                    )
+                } else null
+            }
     }
     val favoritesBucket = remember(albums, favoriteMedia) {
         albums.firstOrNull { it.bucketName == "Favorites" }
-            ?: if (favoriteMedia.isNotEmpty()) {
-                AlbumBucket(
-                    bucketName = "Favorites",
-                    coverUri = favoriteMedia.first().resolvedUri,
-                    itemCount = favoriteMedia.size,
-                    coverUris = favoriteMedia.take(3).map { it.resolvedUri }
-                )
-            } else null
+            ?: AlbumBucket(
+                bucketName = "Favorites",
+                coverUri = favoriteMedia.firstOrNull()?.resolvedUri ?: Uri.EMPTY,
+                itemCount = favoriteMedia.size,
+                coverUris = favoriteMedia.take(3).map { it.resolvedUri }
+            )
     }
 
     val unpinnedAlbums = remember(albums, userPinnedNames, showEmptyAlbums) {
@@ -325,13 +341,13 @@ fun AlbumsScreen(
                                 }
                             }
                     ) {
-                        // ── Essential albums header (Recent, Favourites, Pinned) ──
+                        // ── Essential albums header (Samsung Gallery tab_albums.png: single unified grid with Recent + Favourites + all albums) ──
                         val hasEssentialSmart = recentBucket != null || favoritesBucket != null
-                        if (hasEssentialSmart || userPinnedAlbums.isNotEmpty()) {
+                        if (hasEssentialSmart || userPinnedAlbums.isNotEmpty() || unpinnedAlbums.isNotEmpty()) {
                             item(key = "section_essential_header", span = { GridItemSpan(maxLineSpan) }) {
                                 AlbumsSectionHeaderRow(
                                     title = "Essential albums",
-                                    actionLabel = stringResource(R.string.action_show_all),
+                                    actionLabel = "View all",
                                     onActionClick = onNavigateToAllAlbums
                                 )
                             }
@@ -417,8 +433,8 @@ fun AlbumsScreen(
                             }
                         }
 
-                        // ── My albums section header ──
-                        if (unpinnedAlbums.isNotEmpty()) {
+                        // ── My albums section header (only when pinned shelf splits the list) ──
+                        if (unpinnedAlbums.isNotEmpty() && userPinnedAlbums.isNotEmpty()) {
                             item(key = "section_my_albums_header", span = { GridItemSpan(maxLineSpan) }) {
                                 val formattedCount = remember(unpinnedAlbums.size) {
                                     NumberFormat.getInstance(Locale.getDefault()).format(unpinnedAlbums.size)
@@ -426,9 +442,9 @@ fun AlbumsScreen(
                                 AlbumsSectionHeaderRow(
                                     title = stringResource(R.string.section_albums),
                                     subtitle = formattedCount,
-                                    actionLabel = if (!hasEssentialSmart && userPinnedAlbums.isEmpty()) stringResource(R.string.action_show_all) else null,
-                                    onActionClick = if (!hasEssentialSmart && userPinnedAlbums.isEmpty()) onNavigateToAllAlbums else null,
-                                    modifier = Modifier.padding(top = if (hasEssentialSmart || userPinnedAlbums.isNotEmpty()) 12.dp else 0.dp)
+                                    actionLabel = null,
+                                    onActionClick = null,
+                                    modifier = Modifier.padding(top = 12.dp)
                                 )
                             }
                         }

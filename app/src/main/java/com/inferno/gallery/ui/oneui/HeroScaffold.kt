@@ -55,14 +55,17 @@ fun OneUiHeroScaffold(
     upIcon: Painter,
     hazeState: HazeState = remember { HazeState() },
     listState: LazyListState = rememberLazyListState(),
+    compactHeader: Boolean = false,
+    navigationIcon: (@Composable () -> Unit)? = null,
     bottomBar: (@Composable (Modifier) -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val c = OneUi.colors
     val scope = rememberCoroutineScope()
     BoxWithConstraints(Modifier.fillMaxSize().background(c.background)) {
-        // On short windows (<480dp, e.g. phone landscape / split-screen), collapse hero by default (09 §7.2).
-        val shortHeight = maxHeight < 480.dp
+        // On short windows (<480dp, e.g. phone landscape / split-screen) or explicit compactHeader (e.g. tablet sub-pages),
+        // use the crisp 64dp toolbar header matching Samsung Gallery tablet sub-pages (`sg_07_people.png`).
+        val shortHeight = compactHeader || maxHeight < 480.dp
         val heroHeight = if (shortHeight) OneUiDimens.ToolbarHeight else maxHeight * OneUiDimens.HeroFraction
         val heroPx = with(LocalDensity.current) { heroHeight.toPx() }
         // 0 = expanded, 1 = collapsed — scroll-linked (not timed).
@@ -94,9 +97,12 @@ fun OneUiHeroScaffold(
                             .fillMaxWidth()
                             .statusBarsPadding()
                             .height(OneUiDimens.ToolbarHeight)
-                            .padding(start = 14.dp, end = 2.dp),
+                            .padding(start = if (navigationIcon != null) 2.dp else 14.dp, end = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        if (navigationIcon != null) {
+                            navigationIcon()
+                        }
                         Text(title, style = OneUi.type.toolbarTitle, color = c.onSurface, modifier = Modifier.weight(1f))
                         Row(
                             Modifier.graphicsLayer { alpha = 1f - collapse },

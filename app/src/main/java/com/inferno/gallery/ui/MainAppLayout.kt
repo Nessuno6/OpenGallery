@@ -251,6 +251,8 @@ fun MainAppLayout(
     }
     val albumMediaFilter by viewModel.albumMediaFilter.collectAsState()
     val trashCount by viewModel.trashCount.collectAsState()
+    val videoCount by viewModel.videoCount.collectAsState()
+    val currentMediaCount by viewModel.currentMediaCount.collectAsState()
 
     var showCreateAlbumDialog by remember { mutableStateOf(false) }
     var showDisplaySortSheet by remember { mutableStateOf(false) }
@@ -531,9 +533,14 @@ fun MainAppLayout(
     val isAlbumScreen = currentRoute == "album/{bucketName}"
     val isDrawerEligibleRoute = isRootTab ||
         isAlbumScreen ||
+        currentRoute == "search" ||
+        currentRoute == "all_albums" ||
+        currentRoute == "pinned_albums" ||
         currentRoute == "people_list" ||
         currentRoute == "people" ||
+        currentRoute == "person_detail/{personId}" ||
         currentRoute == "places_list" ||
+        currentRoute == "photo_map" ||
         currentRoute == "duplicate_cleaner"
     val showLeftDrawer = isLargeScreen && isDrawerEligibleRoute
     val showBottomNav = !isLargeScreen && isRootTab && !isSelectionMode && !isFastScrolling
@@ -638,8 +645,8 @@ fun MainAppLayout(
                         onOpenAlbum = openAlbumBucket,
                         onNavigateVideos = { navigateRootTab("videos") },
                         onNavigateFavorites = { openAlbumBucket(BucketNames.FAVORITES) },
-                        onNavigatePeople = { nestedNavController.navigate("people_list") { launchSingleTop = true } },
-                        onNavigatePlaces = { nestedNavController.navigate("places_list") { launchSingleTop = true } },
+                        onNavigateRecent = { openAlbumBucket(BucketNames.ALL) },
+                        onNavigateShotTypes = openSearch,
                         onNavigateVault = onNavigateToVault,
                         onNavigateTrash = { openAlbumBucket(BucketNames.TRASH) },
                         onNavigateCleaner = { nestedNavController.navigate("duplicate_cleaner") { launchSingleTop = true } },
@@ -1116,7 +1123,11 @@ fun MainAppLayout(
                             isDragSelecting = isDragSelecting,
                             isScrolled = isTopBarCollapsed,
                             isShortHeight = isShortHeight,
+                            isLargeScreen = isLargeScreen,
                             trashCount = trashCount,
+                            videoCount = videoCount,
+                            favoriteCount = favoriteIds.size,
+                            currentMediaCount = currentMediaCount,
                             albumMediaFilter = albumMediaFilter,
                             hazeState = hazeState,
                             showRootCreatePopup = showRootCreatePopup,
@@ -1247,7 +1258,7 @@ fun MainAppLayout(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = if (c.isDark) 0.48f else 0.18f))
+                            .background(Color.Black.copy(alpha = if (c.isDark) 0.38f else 0.04f))
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
@@ -1294,27 +1305,30 @@ fun MainAppLayout(
                                 onClick = {},
                             ),
                     ) {
-                        SettingsScreen(
-                            contentPadding = PaddingValues(0.dp),
-                            galleryViewModel = viewModel,
-                            onBackClick = {
-                                if (tabletSettingsSection != null) {
-                                    tabletSettingsSection = null
-                                } else {
+                        // Isolate Settings panel from MainAppLayout's hazeSource so previews never form a RenderNode cycle
+                        CompositionLocalProvider(LocalGalleryHazeState provides null) {
+                            SettingsScreen(
+                                contentPadding = PaddingValues(0.dp),
+                                galleryViewModel = viewModel,
+                                onBackClick = {
+                                    if (tabletSettingsSection != null) {
+                                        tabletSettingsSection = null
+                                    } else {
+                                        showTabletSettingsPanel = false
+                                    }
+                                },
+                                onNavigateToVault = {
                                     showTabletSettingsPanel = false
-                                }
-                            },
-                            onNavigateToVault = {
-                                showTabletSettingsPanel = false
-                                tabletSettingsSection = null
-                                onNavigateToVault()
-                            },
-                            activeSection = tabletSettingsSection,
-                            onActiveSectionChange = { nextSection ->
-                                tabletSettingsSection = nextSection
-                            },
-                            isFloatingPanel = true,
-                        )
+                                    tabletSettingsSection = null
+                                    onNavigateToVault()
+                                },
+                                activeSection = tabletSettingsSection,
+                                onActiveSectionChange = { nextSection ->
+                                    tabletSettingsSection = nextSection
+                                },
+                                isFloatingPanel = true,
+                            )
+                        }
                     }
                 }
             }
@@ -1506,8 +1520,8 @@ private fun OneUiGalleryTabletDrawer(
     onOpenAlbum: (String) -> Unit,
     onNavigateVideos: () -> Unit,
     onNavigateFavorites: () -> Unit,
-    onNavigatePeople: () -> Unit,
-    onNavigatePlaces: () -> Unit,
+    onNavigateRecent: () -> Unit,
+    onNavigateShotTypes: () -> Unit,
     onNavigateVault: () -> Unit,
     onNavigateTrash: () -> Unit,
     onNavigateCleaner: () -> Unit,
@@ -1515,7 +1529,7 @@ private fun OneUiGalleryTabletDrawer(
 ) {
     val c = OneUi.colors
     val drawerWidth by animateDpAsState(
-        targetValue = if (expanded) 292.dp else OneUiDimens.RailWidth,
+        targetValue = if (expanded) 296.dp else 64.dp,
         animationSpec = tween(OneUiDuration.RecoilRelease, easing = OneUiEasing.Default),
         label = "tabletDrawerWidth",
     )
@@ -1523,48 +1537,71 @@ private fun OneUiGalleryTabletDrawer(
 
     val activeId = when {
         currentRoute == "photos" || currentRoute == null -> "pictures"
-        currentRoute == "albums" -> "albums"
-        currentRoute == "collections" -> "collections"
+        currentRoute == "albums" || currentRoute == "all_albums" || currentRoute == "pinned_albums" -> "albums"
+        currentRoute == "collections" ||
+            currentRoute == "people_list" ||
+            currentRoute == "people" ||
+            currentRoute == "person_detail/{personId}" ||
+            currentRoute == "places_list" ||
+            currentRoute == "photo_map" -> "collections"
         currentRoute == "videos" -> "videos"
+        currentRoute == "search" -> "pictures"
         currentRoute == "album/{bucketName}" && albumNameArg == BucketNames.FAVORITES -> "favorites"
+        currentRoute == "album/{bucketName}" && albumNameArg == BucketNames.ALL -> "recent"
         currentRoute == "album/{bucketName}" && albumNameArg == BucketNames.TRASH -> "trash"
         currentRoute == "album/{bucketName}" && albumNameArg != null -> "album:$albumNameArg"
-        currentRoute == "people_list" || currentRoute == "people" -> "people"
-        currentRoute == "places_list" -> "places"
         currentRoute == "duplicate_cleaner" -> "cleaner"
         else -> ""
     }
 
     val primaryItems = listOf(
         DrawerNavItem("pictures", "Pictures", OneUiIcons.Pictures, OneUiIcons.Pictures, OneUiNavIconMotion.Pop, onNavigatePictures),
-        DrawerNavItem("albums", stringResource(R.string.nav_albums), OneUiIcons.Albums, OneUiIcons.Albums, OneUiNavIconMotion.DirectionalNudge, onNavigateAlbums),
+        DrawerNavItem("albums", stringResource(R.string.nav_albums), OneUiIcons.Albums, OneUiIcons.AlbumsFilled, OneUiNavIconMotion.DirectionalNudge, onNavigateAlbums),
         DrawerNavItem("collections", stringResource(R.string.nav_collections), OneUiIcons.Collections, OneUiIcons.CollectionsFilled, OneUiNavIconMotion.DirectionalNudge, onNavigateCollections),
     )
 
+    // Matches Samsung Gallery tablet drawer order & naming (`tab_pictures.png`)
     val secondaryItems = listOf(
         DrawerNavItem("videos", stringResource(R.string.album_videos), OneUiIcons.Video, OneUiIcons.Video, OneUiNavIconMotion.DirectionalNudge, onNavigateVideos),
-        DrawerNavItem("favorites", stringResource(R.string.album_favorites), OneUiIcons.Favorite, OneUiIcons.FavoriteFilled, OneUiNavIconMotion.Pop, onNavigateFavorites),
-        DrawerNavItem("people", "People", OneUiIcons.People, OneUiIcons.People, OneUiNavIconMotion.DirectionalNudge, onNavigatePeople),
-        DrawerNavItem("places", stringResource(R.string.section_places), OneUiIcons.Location, OneUiIcons.Location, OneUiNavIconMotion.DirectionalNudge, onNavigatePlaces),
-        DrawerNavItem("vault", "Vault", OneUiIcons.Lock, OneUiIcons.Lock, OneUiNavIconMotion.DirectionalNudge, onNavigateVault),
-        DrawerNavItem("trash", "Trash", OneUiIcons.Delete, OneUiIcons.Delete, OneUiNavIconMotion.DirectionalNudge, onNavigateTrash),
-        DrawerNavItem("cleaner", "Cleaner", OneUiIcons.Clean, OneUiIcons.Clean, OneUiNavIconMotion.Tilt, onNavigateCleaner),
+        DrawerNavItem("favorites", "Favourites", OneUiIcons.Favorite, OneUiIcons.FavoriteFilled, OneUiNavIconMotion.Pop, onNavigateFavorites),
+        DrawerNavItem("recent", "Recent", OneUiIcons.Refresh, OneUiIcons.Refresh, OneUiNavIconMotion.DirectionalNudge, onNavigateRecent),
+        DrawerNavItem("shot_types", "Shot types", OneUiIcons.Camera, OneUiIcons.Camera, OneUiNavIconMotion.DirectionalNudge, onNavigateShotTypes),
+        DrawerNavItem("vault", "Private album", OneUiIcons.Lock, OneUiIcons.Lock, OneUiNavIconMotion.DirectionalNudge, onNavigateVault),
+        DrawerNavItem("trash", "Recycle bin", OneUiIcons.Delete, OneUiIcons.Delete, OneUiNavIconMotion.DirectionalNudge, onNavigateTrash),
+        DrawerNavItem("cleaner", "Clean Up", OneUiIcons.Clean, OneUiIcons.Clean, OneUiNavIconMotion.Tilt, onNavigateCleaner),
     )
 
-    val outerStart = if (isExpandedWidth) 14.dp else 10.dp
-
-    Column(
-        modifier = Modifier
+    val outerStart = if (isExpandedWidth) 12.dp else 8.dp
+    // Expanded: floating 26dp Samsung card with soft shadow (`tab_pictures.png`).
+    // Collapsed: flush borderless icon rail on page background (`sg_02_collapsed_rail.png`).
+    val containerModifier = if (expanded) {
+        Modifier
             .fillMaxHeight()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(start = outerStart, top = 8.dp, bottom = 10.dp, end = 6.dp)
+            .padding(start = outerStart, top = 6.dp, bottom = 10.dp, end = 6.dp)
             .width(drawerWidth)
+            .shadow(
+                elevation = if (c.isDark) 0.dp else OneUiDimens.ElevationMd,
+                shape = OneUiShapes.Card,
+                clip = false,
+                ambientColor = Color.Black.copy(alpha = 0.05f),
+                spotColor = Color.Black.copy(alpha = 0.08f),
+            )
             .clip(OneUiShapes.Card)
             .background(c.surface)
-            .padding(vertical = 10.dp),
-    ) {
-        // Top utility row: ☰ collapse/expand + ⚙ Settings
+            .padding(vertical = 10.dp)
+    } else {
+        Modifier
+            .fillMaxHeight()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .width(drawerWidth)
+            .padding(top = 6.dp, bottom = 10.dp)
+    }
+
+    Column(modifier = containerModifier) {
+        // Top utility row: ☰ collapse/expand + ⚙ Settings (only shown when expanded, matching sg_02_collapsed_rail.png)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1642,7 +1679,7 @@ private fun OneUiGalleryTabletDrawer(
                     },
                 )
 
-                // Expandable inline album sub-list (matching tab_pictures.png / tab_albums.png)
+                // Expandable inline album sub-list with folder icon + right-aligned count (`tab_albums.png`)
                 if (expanded && isAlbumsRow) {
                     val topAlbums = remember(albums) {
                         albums.filter {
@@ -1650,7 +1687,7 @@ private fun OneUiGalleryTabletDrawer(
                                 it.bucketName != BucketNames.FAVORITES &&
                                 it.bucketName != BucketNames.ALL &&
                                 it.itemCount > 0
-                        }.take(6)
+                        }.take(7)
                     }
                     AnimatedVisibility(
                         visible = albumsSubListExpanded && topAlbums.isNotEmpty(),
@@ -1675,9 +1712,16 @@ private fun OneUiGalleryTabletDrawer(
                                         .recoilClickable(RecoilKind.List, OneUiShapes.TileSmall) {
                                             onOpenAlbum(bucket.bucketName)
                                         }
-                                        .padding(start = 46.dp, end = 16.dp),
+                                        .padding(start = 26.dp, end = 16.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
+                                    Icon(
+                                        painter = OneUiIcons.painter(if (bucketSelected) OneUiIcons.AlbumsFilled else OneUiIcons.Albums),
+                                        contentDescription = null,
+                                        tint = c.onSurface,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(12.dp))
                                     Text(
                                         text = bucket.bucketName,
                                         style = OneUi.type.body.copy(
@@ -1692,7 +1736,7 @@ private fun OneUiGalleryTabletDrawer(
                                     Spacer(Modifier.width(8.dp))
                                     Text(
                                         text = bucket.itemCount.toString(),
-                                        style = OneUi.type.caption.copy(fontSize = 12.sp),
+                                        style = OneUi.type.caption.copy(fontSize = 12.sp, fontFeatureSettings = "tnum"),
                                         color = c.onSurfaceVariant,
                                     )
                                 }
@@ -1702,36 +1746,21 @@ private fun OneUiGalleryTabletDrawer(
                 }
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = if (expanded) 18.dp else 14.dp, vertical = 10.dp),
-                thickness = 0.5.dp,
-                color = c.divider,
-            )
+            if (expanded) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                    thickness = 0.5.dp,
+                    color = c.divider,
+                )
+            } else {
+                Spacer(Modifier.height(6.dp))
+            }
 
             secondaryItems.forEach { item ->
                 DrawerRowItem(
                     item = item,
                     selected = activeId == item.id,
                     expanded = expanded,
-                )
-            }
-        }
-
-        // Settings button pinned at bottom of collapsed rail
-        if (!expanded) {
-            Spacer(Modifier.height(6.dp))
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .size(OneUiDimens.ActionSlot)
-                    .recoilClickable(RecoilKind.Button, CircleShape, onClick = onNavigateSettings),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = OneUiIcons.painter(OneUiIcons.Settings),
-                    contentDescription = stringResource(R.string.settings_title),
-                    tint = c.onSurface,
-                    modifier = Modifier.size(OneUiDimens.IconSize),
                 )
             }
         }
@@ -1867,7 +1896,11 @@ private fun OneUiGalleryTopChrome(
     isDragSelecting: Boolean,
     isScrolled: Boolean,
     isShortHeight: Boolean,
+    isLargeScreen: Boolean,
     trashCount: Int,
+    videoCount: Int,
+    favoriteCount: Int,
+    currentMediaCount: Int,
     albumMediaFilter: AlbumMediaFilter,
     hazeState: HazeState,
     showRootCreatePopup: Boolean,
@@ -1989,8 +2022,20 @@ private fun OneUiGalleryTopChrome(
             }
 
             currentRoute == "album/{bucketName}" -> {
-                val friendlyTitle = resolveFriendlyAlbumTitle(albumNameArg)
+                val friendlyTitle = when (albumNameArg) {
+                    BucketNames.FAVORITES -> "Favourites"
+                    BucketNames.TRASH -> "Recycle bin"
+                    BucketNames.ALL -> "Recent"
+                    else -> resolveFriendlyAlbumTitle(albumNameArg)
+                }
                 val isTrashAlbum = albumNameArg == BucketNames.TRASH
+                val isTabletDrawerSmartBucket = isLargeScreen &&
+                    (albumNameArg == BucketNames.FAVORITES || albumNameArg == BucketNames.TRASH || albumNameArg == BucketNames.ALL)
+                val drawerBucketCount = when (albumNameArg) {
+                    BucketNames.TRASH -> trashCount
+                    BucketNames.FAVORITES -> favoriteCount
+                    else -> currentMediaCount
+                }
                 val canRenameAlbum = remember(albumNameArg) { BucketNames.isRenameableAlbum(albumNameArg) }
                 val canFilterAlbum = remember(albumNameArg) { BucketNames.supportsAlbumMediaFilter(albumNameArg) }
 
@@ -2001,38 +2046,50 @@ private fun OneUiGalleryTopChrome(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    // Left island: 48dp glass `<` back circle + album title
+                    // Left island:
+                    // - Tablet drawer-root smart buckets (Favourites / Recent / Recycle bin): two-line title + count, NO `<` circle (`sg_05_favourites.png`, `sg_06_recycle_bin.png`)
+                    // - Regular albums (and phone): 48dp glass `<` back circle (+ title when unscrolled on non-hero)
                     Row(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(OneUiDimens.TopPillHeight)
-                                .oneUiGlass(hazeState, CircleShape)
-                                .recoilClickable(RecoilKind.Button, CircleShape, onClick = onNavigateUp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = OneUiIcons.painter(OneUiIcons.Back),
-                                contentDescription = stringResource(R.string.cd_back),
-                                tint = c.onSurface,
-                                modifier = Modifier.size(OneUiDimens.IconSize),
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        AnimatedVisibility(
-                            visible = !isScrolled,
-                            enter = fadeIn(tween(OneUiDuration.Short)),
-                            exit = fadeOut(tween(OneUiDuration.Short)),
-                        ) {
-                            Text(
-                                text = friendlyTitle,
-                                style = OneUi.type.subpageTitle,
-                                color = c.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        if (isTabletDrawerSmartBucket) {
+                            AnimatedVisibility(
+                                visible = !isScrolled,
+                                enter = fadeIn(tween(OneUiDuration.Short)),
+                                exit = fadeOut(tween(OneUiDuration.Short)),
+                            ) {
+                                Column(modifier = Modifier.padding(start = 6.dp)) {
+                                    Text(
+                                        text = friendlyTitle,
+                                        style = OneUi.type.toolbarTitle,
+                                        color = c.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = if (drawerBucketCount == 1) "1 item" else "$drawerBucketCount items",
+                                        style = OneUi.type.listSecondary.copy(fontFeatureSettings = "tnum"),
+                                        color = c.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(OneUiDimens.TopPillHeight)
+                                    .oneUiGlass(hazeState, CircleShape)
+                                    .recoilClickable(RecoilKind.Button, CircleShape, onClick = onNavigateUp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = OneUiIcons.painter(OneUiIcons.Back),
+                                    contentDescription = stringResource(R.string.cd_back),
+                                    tint = c.onSurface,
+                                    modifier = Modifier.size(OneUiDimens.IconSize),
+                                )
+                            }
                         }
                     }
 
@@ -2193,11 +2250,6 @@ private fun OneUiGalleryTopChrome(
                             onClick = onSearchClick,
                         ),
                         com.inferno.gallery.ui.oneui.OneUiAction(
-                            icon = addIcon,
-                            label = stringResource(R.string.action_create),
-                            onClick = { onShowRootCreatePopup(true) },
-                        ),
-                        com.inferno.gallery.ui.oneui.OneUiAction(
                             icon = moreIcon,
                             label = stringResource(R.string.cd_more_options),
                             onClick = { onShowRootOverflowPopup(true) },
@@ -2221,19 +2273,24 @@ private fun OneUiGalleryTopChrome(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            val titleText = when (currentRoute) {
-                                "videos" -> stringResource(R.string.album_videos)
-                                "albums" -> stringResource(R.string.nav_albums)
-                                else -> "" // Samsung Gallery Pictures & Collections have no top-left title
-                            }
-                            if (titleText.isNotEmpty()) {
-                                Text(
-                                    text = titleText,
-                                    style = OneUi.type.toolbarTitle,
-                                    color = c.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                            // Matches Samsung Gallery: Videos has two-line title + count (`sg_04_videos.png`);
+                            // Pictures, Albums, and Collections have NO top-left toolbar title (`tab_pictures.png`, `tab_albums.png`, `tab_collections.png`).
+                            if (currentRoute == "videos") {
+                                Column {
+                                    Text(
+                                        text = stringResource(R.string.album_videos),
+                                        style = OneUi.type.toolbarTitle,
+                                        color = c.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = if (videoCount == 1) "1 video" else "$videoCount videos",
+                                        style = OneUi.type.listSecondary.copy(fontFeatureSettings = "tnum"),
+                                        color = c.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
                             } else {
                                 Spacer(Modifier.width(1.dp))
                             }

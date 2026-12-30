@@ -302,10 +302,11 @@ fun CollectionsScreen(
                     )
                 }
 
-                // ── 3. People Section (86×104dp portrait cards) ──
+                // ── 3. People and pets Section (Samsung Gallery tab_collections.png) ──
                 item(key = "section_people") {
                     CollectionsPeopleSection(
                         people = people,
+                        isTablet = isMedium,
                         sideMargin = sideMargin,
                         onHeaderClick = onNavigateToPeople,
                         onPersonClick = onPersonClick
@@ -1043,6 +1044,7 @@ private fun CollectionsFilterChip(item: QuickFilterChipItem) {
 @Composable
 private fun CollectionsPeopleSection(
     people: List<PersonEntity>,
+    isTablet: Boolean,
     sideMargin: androidx.compose.ui.unit.Dp,
     onHeaderClick: () -> Unit,
     onPersonClick: (String) -> Unit
@@ -1053,7 +1055,7 @@ private fun CollectionsPeopleSection(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         CollectionsSectionHeader(
-            title = stringResource(R.string.people_title),
+            title = "People and pets",
             sideMargin = sideMargin,
             onClick = onHeaderClick
         )
@@ -1105,6 +1107,7 @@ private fun CollectionsPeopleSection(
                 items(people.take(24), key = { "person_${it.id}" }) { person ->
                     PersonPortraitCard(
                         person = person,
+                        isTablet = isTablet,
                         onClick = { onPersonClick(person.id.toString()) }
                     )
                 }
@@ -1116,6 +1119,7 @@ private fun CollectionsPeopleSection(
 @Composable
 private fun PersonPortraitCard(
     person: PersonEntity,
+    isTablet: Boolean = false,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1134,7 +1138,10 @@ private fun PersonPortraitCard(
 
     Box(
         modifier = Modifier
-            .size(width = 86.dp, height = 104.dp)
+            .size(
+                width = if (isTablet) 108.dp else 86.dp,
+                height = if (isTablet) 132.dp else 104.dp
+            )
             .clip(cardShape)
             .background(c.surfaceContainer)
             .recoilClickable(RecoilKind.Card, cardShape, onClick = onClick)
@@ -1278,8 +1285,9 @@ private fun OneUiMapPreviewCard(
     val roadColor = if (c.isDark) OneUiGray.G80 else OneUiGray.G10
     val parkColor = if (c.isDark) Color(0xFF197E70).copy(alpha = 0.20f) else Color(0xFF25B871).copy(alpha = 0.14f)
     val waterColor = if (c.isDark) Color(0xFF3E6BFF).copy(alpha = 0.18f) else Color(0xFF2FC6F5).copy(alpha = 0.16f)
-    val lat = topGeotaggedItem?.latitude
-    val lon = topGeotaggedItem?.longitude
+    val lat = topGeotaggedItem?.latitude ?: 44.0678
+    val lon = topGeotaggedItem?.longitude ?: 12.5695
+    val hasExactGeo = topGeotaggedItem?.latitude != null && topGeotaggedItem.longitude != null
     val pinImageUri = topCluster?.representativeUri?.takeIf { it.isNotBlank() }
         ?: topGeotaggedItem?.uri?.toString()
 
@@ -1288,48 +1296,48 @@ private fun OneUiMapPreviewCard(
             .clip(OneUiShapes.Card)
             .background(mapBg)
     ) {
-        if (lat != null && lon != null) {
-            val mapViewRef = remember { mutableStateOf<org.osmdroid.views.MapView?>(null) }
-            androidx.compose.runtime.DisposableEffect(Unit) {
-                onDispose {
-                    runCatching {
-                        mapViewRef.value?.onPause()
-                        mapViewRef.value?.onDetach()
-                    }
-                    mapViewRef.value = null
+        val mapViewRef = remember { mutableStateOf<org.osmdroid.views.MapView?>(null) }
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            onDispose {
+                runCatching {
+                    mapViewRef.value?.onPause()
+                    mapViewRef.value?.onDetach()
                 }
+                mapViewRef.value = null
             }
-            androidx.compose.ui.viewinterop.AndroidView(
-                factory = { ctx ->
-                    runCatching {
-                        org.osmdroid.config.Configuration.getInstance().userAgentValue = ctx.packageName
-                    }
-                    org.osmdroid.views.MapView(ctx).apply {
-                        setTileSource(org.osmdroid.tileprovider.tilesource.TileSourceFactory.MAPNIK)
-                        setMultiTouchControls(false)
-                        zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
-                        isClickable = false
-                        isFocusable = false
-                        isEnabled = false
-                        controller.setZoom(13.0)
-                        controller.setCenter(org.osmdroid.util.GeoPoint(lat, lon))
-                        onResume()
-                        mapViewRef.value = this
-                    }
-                },
-                update = { mv ->
-                    mv.controller.setCenter(org.osmdroid.util.GeoPoint(lat, lon))
-                },
-                modifier = Modifier.fillMaxSize()
+        }
+        androidx.compose.ui.viewinterop.AndroidView(
+            factory = { ctx ->
+                runCatching {
+                    org.osmdroid.config.Configuration.getInstance().userAgentValue = ctx.packageName
+                }
+                org.osmdroid.views.MapView(ctx).apply {
+                    setTileSource(org.osmdroid.tileprovider.tilesource.TileSourceFactory.MAPNIK)
+                    setMultiTouchControls(false)
+                    zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
+                    isClickable = false
+                    isFocusable = false
+                    isEnabled = false
+                    controller.setZoom(if (hasExactGeo) 13.0 else 6.0)
+                    controller.setCenter(org.osmdroid.util.GeoPoint(lat, lon))
+                    onResume()
+                    mapViewRef.value = this
+                }
+            },
+            update = { mv ->
+                mv.controller.setZoom(if (hasExactGeo) 13.0 else 6.0)
+                mv.controller.setCenter(org.osmdroid.util.GeoPoint(lat, lon))
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+        if (c.isDark) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.28f))
             )
-            if (c.isDark) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.28f))
-                )
-            }
-        } else {
+        }
+        if (false) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height

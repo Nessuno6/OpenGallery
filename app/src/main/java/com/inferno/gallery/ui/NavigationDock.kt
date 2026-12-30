@@ -154,7 +154,9 @@ fun FloatingNavigationPill(
     onNavigateToVideos: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val hazeState = LocalGalleryHazeState.current ?: remember { HazeState() }
+    // Settings preview sits inside an ancestor hazeSource; never attach a live hazeEffect here
+    // (doing so forms a cyclic RenderNode graph and overflows RenderThread stack on HWUI).
+    val previewHazeState = remember { HazeState() }
     val selectedIndex = when {
         currentRoute == "photos" || currentRoute == null -> 0
         currentRoute == "albums" || currentRoute.startsWith("album") -> 1
@@ -189,8 +191,9 @@ fun FloatingNavigationPill(
                     3 -> onNavigateToSearch()
                 }
             },
-            hazeState = hazeState,
+            hazeState = previewHazeState,
             iconOnly = labelMode == PillLabelMode.ICONS_ONLY,
+            useBlurFallback = true,
         )
     }
 }

@@ -67,6 +67,8 @@ object BucketNames {
     fun isFlatGridBucket(bucketName: String?): Boolean {
         if (bucketName.isNullOrBlank()) return false
         return bucketName == TRASH ||
+            bucketName == VIDEOS ||
+            bucketName == FAVORITES ||
             bucketName == SEARCH_SMART ||
             bucketName == SEARCH_TEXT ||
             bucketName.startsWith("doc:")

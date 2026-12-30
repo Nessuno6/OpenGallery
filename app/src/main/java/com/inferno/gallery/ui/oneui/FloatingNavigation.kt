@@ -77,6 +77,7 @@ fun OneUiFloatingBottomBar(
     modifier: Modifier = Modifier,
     iconOnly: Boolean = false,
     itemWidth: Dp = if (iconOnly) OneUiDimens.BottomNavItemIconOnly else OneUiDimens.BottomNavItemTypical,
+    useBlurFallback: Boolean = false,
 ) {
     val c = OneUi.colors
     val pad = if (items.size >= 5) 2.dp else OneUiDimens.BottomNavPadding
@@ -94,7 +95,10 @@ fun OneUiFloatingBottomBar(
         modifier
             .widthIn(max = OneUiDimens.BottomNavMaxWidth)
             .height(OneUiDimens.BottomNavHeight)
-            .oneUiGlass(hazeState, CircleShape)
+            .then(
+                if (useBlurFallback) Modifier.oneUiGlassFallback(CircleShape)
+                else Modifier.oneUiGlass(hazeState, CircleShape)
+            )
             .padding(horizontal = pad),
         verticalAlignment = Alignment.CenterVertically,
     ) {

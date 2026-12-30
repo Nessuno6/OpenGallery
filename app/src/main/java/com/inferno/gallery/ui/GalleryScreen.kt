@@ -10,12 +10,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,13 +48,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.inferno.gallery.ui.oneui.OneUiGray
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
@@ -170,15 +180,6 @@ fun GalleryScreen(
     val isLargeScreen = screenWidthDp >= 600
     val baseGridCellsCount by viewModel.gridCellsCount.collectAsState()
 
-    // Phone default: 4 cols (user pinch-to-zoom 2..8); Tablet beside drawer: 6..8 cols
-    val gridCellsCount = remember(baseGridCellsCount, screenWidthDp) {
-        when {
-            screenWidthDp >= 840 -> (baseGridCellsCount + 3).coerceIn(6, 8)
-            screenWidthDp >= 600 -> (baseGridCellsCount + 2).coerceIn(5, 8)
-            else -> baseGridCellsCount.coerceIn(2, 8)
-        }
-    }
-    val tabletColumnBoost = gridCellsCount - baseGridCellsCount
     val thumbnailCornerRadius by viewModel.thumbnailCornerRadius.collectAsState()
     val favoriteIds by viewModel.favoriteIds.collectAsState()
     val totalMediaCount by viewModel.currentMediaCount.collectAsState()
@@ -236,9 +237,6 @@ fun GalleryScreen(
         }
     }
 
-    val onGridCountChange = remember(viewModel, tabletColumnBoost) {
-        { count: Int -> viewModel.setGridCellsCount((count - tabletColumnBoost).coerceIn(2, 8)) }
-    }
     val onToggleSelectionStable = remember(viewModel) {
         { media: NativeTimelineItem.Media -> viewModel.toggleSelection(media.uriString) }
     }
@@ -289,20 +287,82 @@ fun GalleryScreen(
     val pullToRefreshState = rememberPullToRefreshState()
     val haptic = LocalHapticFeedback.current
 
-    val memoriesHeaderContent = remember(shouldShowMemoriesHeader, onThisDayMemories, isMemoriesDismissed, memoriesCarouselStyle) {
-        if (shouldShowMemoriesHeader) {
-            @Composable {
-                MemoriesSpotlightCard(
-                    memoryGroups = onThisDayMemories,
-                    isDismissed = isMemoriesDismissed,
-                    style = memoriesCarouselStyle,
-                    onOpenMemory = { group -> activeMemoryReelGroup = group },
-                    onDismiss = { viewModel.dismissMemories() },
-                    onRestore = { viewModel.uncollapseMemories() },
-                )
+    val isAlbumHeroBucket = !isMainTab &&
+        bucketName != null &&
+        bucketName != BucketNames.TRASH &&
+        bucketName != BucketNames.FAVORITES &&
+        bucketName != BucketNames.VIDEOS &&
+        bucketName != BucketNames.ALL &&
+        bucketName != BucketNames.SEARCH_TEXT &&
+        bucketName != BucketNames.SEARCH_SMART
+    val albumHeroCovers = remember(nativeTimelineItems, isAlbumHeroBucket) {
+        if (!isAlbumHeroBucket) emptyList()
+        else nativeTimelineItems
+            .asSequence()
+            .filterIsInstance<NativeTimelineItem.Media>()
+            .take(4)
+            .map { it.uriString }
+            .toList()
+    }
+    val albumImageCount = remember(nativeTimelineItems, isAlbumHeroBucket) {
+        if (!isAlbumHeroBucket) 0
+        else nativeTimelineItems.count { it is NativeTimelineItem.Media && !it.isVideo }
+    }
+    val albumVideoCount = remember(nativeTimelineItems, isAlbumHeroBucket) {
+        if (!isAlbumHeroBucket) 0
+        else nativeTimelineItems.count { it is NativeTimelineItem.Media && it.isVideo }
+    }
+
+    val memoriesHeaderContent: (@Composable () -> Unit)? = remember(
+        shouldShowMemoriesHeader,
+        onThisDayMemories,
+        isMemoriesDismissed,
+        memoriesCarouselStyle,
+        bucketName,
+        isAlbumHeroBucket,
+        albumHeroCovers,
+        albumImageCount,
+        albumVideoCount,
+    ) {
+        when {
+            shouldShowMemoriesHeader -> {
+                val content: @Composable () -> Unit = {
+                    MemoriesSpotlightCard(
+                        memoryGroups = onThisDayMemories,
+                        isDismissed = isMemoriesDismissed,
+                        style = memoriesCarouselStyle,
+                        onOpenMemory = { group -> activeMemoryReelGroup = group },
+                        onDismiss = { viewModel.dismissMemories() },
+                        onRestore = { viewModel.uncollapseMemories() },
+                    )
+                }
+                content
             }
-        } else {
-            null
+            bucketName == BucketNames.TRASH -> {
+                val content: @Composable () -> Unit = {
+                    Text(
+                        text = "This Recycle bin shows items deleted from Open Gallery. These items will be permanently deleted after 30 days.",
+                        style = OneUi.type.listSecondary,
+                        color = OneUi.colors.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+                }
+                content
+            }
+            isAlbumHeroBucket && albumHeroCovers.isNotEmpty() -> {
+                val content: @Composable () -> Unit = {
+                    AlbumCollageHeroHeader(
+                        title = bucketName?.removePrefix("place:")?.removePrefix("dir:")?.substringAfterLast("/") ?: "",
+                        imageCount = albumImageCount,
+                        videoCount = albumVideoCount,
+                        coverUris = albumHeroCovers,
+                    )
+                }
+                content
+            }
+            else -> null
         }
     }
 
@@ -324,7 +384,27 @@ fun GalleryScreen(
             )
         },
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val paneWidthDp = maxWidth.value.toInt()
+            // Match Samsung Gallery tablet: 6 columns beside expanded drawer (~1380dp), 8 columns with collapsed rail (~1600dp)
+            val gridCellsCount = remember(baseGridCellsCount, paneWidthDp) {
+                when {
+                    paneWidthDp >= 1480 -> (baseGridCellsCount + 4).coerceIn(8, 10)
+                    paneWidthDp >= 840 -> (baseGridCellsCount + 2).coerceIn(6, 8)
+                    paneWidthDp >= 600 -> (baseGridCellsCount + 1).coerceIn(5, 8)
+                    else -> baseGridCellsCount.coerceIn(2, 8)
+                }
+            }
+            val tabletColumnBoost = gridCellsCount - baseGridCellsCount
+            val onGridCountChange = remember(viewModel, tabletColumnBoost) {
+                { count: Int -> viewModel.setGridCellsCount((count - tabletColumnBoost).coerceIn(2, 8)) }
+            }
+            val effectiveGridPadding = if (isAlbumHeroBucket && albumHeroCovers.isNotEmpty()) {
+                PaddingValues(top = 0.dp, bottom = contentPadding.calculateBottomPadding())
+            } else {
+                contentPadding
+            }
+            val effectiveCornerRadius = if (isLargeScreen && thumbnailCornerRadius <= 4f) 0f else thumbnailCornerRadius
             if (timelineLayoutMode == TimelineLayoutMode.EDITORIAL_MOSAIC) {
                 EditorialMosaicGridHost(
                     viewModel = viewModel,
@@ -390,8 +470,8 @@ fun GalleryScreen(
                         onStartDragSelection = onStartDragSelectionStable,
                         onUpdateDragSelection = onUpdateDragSelectionStable,
                         onEndDragSelection = onEndDragSelectionStable,
-                        thumbnailCornerRadius = thumbnailCornerRadius,
-                        contentPadding = contentPadding,
+                        thumbnailCornerRadius = effectiveCornerRadius,
+                        contentPadding = effectiveGridPadding,
                         headerContent = memoriesHeaderContent,
                         scrollToTopTrigger = if (bucketName == BucketNames.VIDEOS) {
                             viewModel.videosScrollToTopTrigger
@@ -935,4 +1015,82 @@ fun FastScroller(
         },
         modifier = modifier,
     )
+}
+
+/**
+ * Samsung Gallery One UI 9 album collage hero banner (matching `tab_album_detail.png`):
+ * Full-width horizontal photo strip with soft dark bottom scrim, centered bold album title,
+ * and muted image/video count subtitle.
+ */
+@Composable
+private fun AlbumCollageHeroHeader(
+    title: String,
+    imageCount: Int,
+    videoCount: Int,
+    coverUris: List<String>,
+) {
+    val context = LocalContext.current
+    val c = OneUi.colors
+    val subtitle = buildList {
+        if (imageCount > 0) add(if (imageCount == 1) "1 image" else "$imageCount images")
+        if (videoCount > 0) add(if (videoCount == 1) "1 video" else "$videoCount videos")
+    }.joinToString("  ")
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(216.dp)
+            .background(c.surfaceContainer),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            coverUris.take(4).forEach { uriStr ->
+                coil3.compose.AsyncImage(
+                    model = android.net.Uri.parse(uriStr),
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.12f),
+                        0.45f to Color.Black.copy(alpha = 0.25f),
+                        1f to Color.Black.copy(alpha = 0.68f),
+                    ),
+                ),
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(
+                text = title,
+                style = OneUi.type.toolbarTitle.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold),
+                color = OneUiGray.G01,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle.isNotEmpty()) {
+                Text(
+                    text = subtitle,
+                    style = OneUi.type.listSecondary.copy(fontFeatureSettings = "tnum"),
+                    color = OneUiGray.G01.copy(alpha = 0.88f),
+                    maxLines = 1,
+                )
+            }
+        }
+    }
 }

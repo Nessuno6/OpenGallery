@@ -4039,16 +4039,17 @@ private fun ViewerFilmstripRow(
     val density = LocalDensity.current
     val screenWidth = configuration.screenWidthDp.dp
 
+    val horizontalCenterPadding = (screenWidth / 2 - 17.dp).coerceAtLeast(16.dp)
+
     LaunchedEffect(currentPage, galleryItems.size) {
         if (galleryItems.isNotEmpty() && currentPage in galleryItems.indices) {
-            val offset = with(density) { -(screenWidth / 2 - 18.dp).roundToPx() }
-            listState.animateScrollToItem(index = currentPage, scrollOffset = offset)
+            listState.animateScrollToItem(index = currentPage, scrollOffset = 0)
         }
     }
 
     LazyRow(
         state = listState,
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(horizontal = horizontalCenterPadding),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier

@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -136,9 +137,9 @@ fun PlacesListScreen(
         val isExpanded = maxWidth >= 840.dp
         val sideMargin = if (isMedium) 16.dp else OneUiDimens.PageMargin
         val placeColumns = when {
-            isExpanded -> 4
-            isMedium -> 3
-            else -> 2
+            isExpanded -> 7
+            isMedium -> 5
+            else -> 3
         }
 
         if (sortedPlaces.isEmpty()) {
@@ -229,6 +230,7 @@ fun PlacesListScreen(
                 isScrolled = false,
                 isScanning = isScanning,
                 showRefresh = false,
+                cityCount = 0,
                 hazeState = hazeState,
                 onBack = onNavigateUp,
                 onRefresh = {}
@@ -396,6 +398,7 @@ fun PlacesListScreen(
                 isScrolled = isScrolled,
                 isScanning = isScanning,
                 showRefresh = true,
+                cityCount = sortedPlaces.size,
                 hazeState = hazeState,
                 onBack = onNavigateUp,
                 onRefresh = {
@@ -435,6 +438,7 @@ private fun androidx.compose.foundation.layout.BoxScope.PlacesTopBar(
     isScrolled: Boolean,
     isScanning: Boolean,
     showRefresh: Boolean,
+    cityCount: Int = 0,
     hazeState: HazeState,
     onBack: () -> Unit,
     onRefresh: () -> Unit
@@ -464,12 +468,23 @@ private fun androidx.compose.foundation.layout.BoxScope.PlacesTopBar(
                 )
             }
             Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.places_title),
-                style = OneUi.type.subpageTitle,
-                color = c.onSurface,
-                modifier = Modifier.weight(1f)
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Locations",
+                    style = OneUi.type.subpageTitle,
+                    color = c.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (cityCount > 0) {
+                    Text(
+                        text = if (cityCount == 1) "1 city" else "$cityCount cities",
+                        style = OneUi.type.listSecondary.copy(fontFeatureSettings = "tnum"),
+                        color = c.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            }
             if (showRefresh) {
                 Box(
                     modifier = Modifier
@@ -675,6 +690,11 @@ private fun MapHeroOneUiCard(
     }
 }
 
+/**
+ * Samsung Gallery One UI 9 Location portrait card (`sg_08_locations.png`):
+ * Full-bleed 4:5 portrait photo with 20dp rounded corners, soft bottom gradient scrim,
+ * centered bold white city name, and item count below.
+ */
 @Composable
 private fun PlaceGridCard(
     place: BucketInfo,
@@ -684,56 +704,62 @@ private fun PlaceGridCard(
 ) {
     val context = LocalContext.current
     val c = OneUi.colors
+    val cardShape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(OneUiShapes.Card)
-            .background(c.surface)
-            .recoilClickable(RecoilKind.Card, OneUiShapes.Card, onClick = onClick)
-            .padding(8.dp)
+            .aspectRatio(0.82f)
+            .clip(cardShape)
+            .background(c.surfaceContainer)
+            .recoilClickable(RecoilKind.Card, cardShape, onClick = onClick)
     ) {
+        AsyncImage(
+            model = ImageRequest.Builder(context)
+                .data(Uri.parse(place.representativeUri))
+                .size(480)
+                .memoryCachePolicy(CachePolicy.ENABLED)
+                .crossfade(true)
+                .build(),
+            contentDescription = place.bucketName,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(OneUiShapes.TileSmall)
-                .background(c.surfaceContainer)
-        ) {
-            AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(Uri.parse(place.representativeUri))
-                    .size(420)
-                    .memoryCachePolicy(CachePolicy.ENABLED)
-                    .crossfade(true)
-                    .build(),
-                contentDescription = place.bucketName,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
+                .height(68.dp)
+                .align(Alignment.BottomCenter)
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.68f)
+                    )
+                )
+        )
 
         Column(
             modifier = Modifier
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {
             Text(
                 text = place.bucketName,
-                style = OneUi.type.body.copy(fontWeight = FontWeight.SemiBold),
-                color = c.onSurface,
+                style = OneUi.type.body.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                color = OneUiGray.G01,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = if (place.itemCount == 1) {
-                    stringResource(R.string.places_items_count_one)
-                } else {
-                    stringResource(R.string.places_items_count_many, numberFormat.format(place.itemCount))
-                },
-                style = OneUi.type.caption.copy(fontFeatureSettings = "tnum"),
-                color = c.onSurfaceVariant,
+                text = numberFormat.format(place.itemCount),
+                style = OneUi.type.caption.copy(fontSize = 11.sp, fontFeatureSettings = "tnum"),
+                color = OneUiGray.G01.copy(alpha = 0.86f),
+                textAlign = TextAlign.Center,
                 maxLines = 1
             )
         }
