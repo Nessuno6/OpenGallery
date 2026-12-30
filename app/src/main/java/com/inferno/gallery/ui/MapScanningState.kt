@@ -1,18 +1,6 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.inferno.gallery.ui
 
-import androidx.compose.ui.res.stringResource
-
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -25,169 +13,202 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import com.inferno.gallery.ui.theme.ShapeExtraLarge
-import com.inferno.gallery.ui.theme.ShapeFull
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
-import com.inferno.gallery.ui.theme.WavyProgressTokens
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.res.vectorResource
 import com.inferno.gallery.R
-import androidx.compose.ui.graphics.vector.ImageVector
-
-
-import androidx.compose.material3.Surface
 import com.inferno.gallery.ui.components.PhotonEmptyState
-import com.inferno.gallery.ui.theme.ExpressiveShapes
+import com.inferno.gallery.ui.oneui.OneUi
+import com.inferno.gallery.ui.oneui.OneUiCardGroup
+import com.inferno.gallery.ui.oneui.OneUiDimens
+import com.inferno.gallery.ui.oneui.OneUiDuration
+import com.inferno.gallery.ui.oneui.OneUiEasing
+import com.inferno.gallery.ui.oneui.OneUiIcons
+import com.inferno.gallery.ui.oneui.OneUiShapes
+import com.inferno.gallery.ui.oneui.RecoilKind
+import com.inferno.gallery.ui.oneui.recoilClickable
 
-@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OneUiMapSubpageHeader(
+    title: String,
+    onBackClick: () -> Unit,
+) {
+    val c = OneUi.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .height(OneUiDimens.ToolbarHeight)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(OneUiDimens.ActionSlot)
+                .recoilClickable(RecoilKind.Button, CircleShape, onClick = onBackClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = OneUiIcons.painter(OneUiIcons.Back),
+                contentDescription = stringResource(R.string.action_back),
+                tint = c.onSurface,
+                modifier = Modifier.size(OneUiDimens.IconSize),
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = title,
+            style = OneUi.type.subpageTitle,
+            color = c.onSurface,
+            maxLines = 1,
+        )
+    }
+}
+
 @Composable
 fun GpsScanningAnimation(
     scanState: GalleryViewModel.GpsScanState,
     onBackClick: () -> Unit
 ) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.map_title)) },
-                navigationIcon = {
-                    FilledTonalIconButton(onClick = onBackClick) {
-                        Icon(ImageVector.vectorResource(R.drawable.ic_ms_arrow_back), contentDescription = stringResource(R.string.action_back))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-    ) { paddingValues ->
-        val state = scanState as? GalleryViewModel.GpsScanState.Scanning
-        val total = state?.total ?: 0
-        val processed = state?.processed ?: 0
-        val progress = if (total > 0) processed.toFloat() / total else 0f
-        val animatedProgress by animateFloatAsState(
-            targetValue = progress,
-            animationSpec = spring(stiffness = Spring.StiffnessLow),
-            label = "gpsProgress"
+    val c = OneUi.colors
+    val state = scanState as? GalleryViewModel.GpsScanState.Scanning
+    val total = state?.total ?: 0
+    val processed = state?.processed ?: 0
+    val progress = if (total > 0) (processed.toFloat() / total).coerceIn(0f, 1f) else 0f
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress,
+        animationSpec = tween(OneUiDuration.Default, easing = OneUiEasing.Default),
+        label = "gpsProgress"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(c.background)
+    ) {
+        OneUiMapSubpageHeader(
+            title = stringResource(R.string.map_title),
+            onBackClick = onBackClick,
         )
 
         Box(
-            modifier = Modifier.fillMaxSize().padding(paddingValues),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = OneUiDimens.PageMargin),
             contentAlignment = Alignment.Center
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier.padding(horizontal = 32.dp)
+            OneUiCardGroup(
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
             ) {
-                // Scanning progress indicator container
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.size(84.dp)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 28.dp)
                 ) {
                     Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(c.accent.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        androidx.compose.material3.ContainedLoadingIndicator(
-                            modifier = Modifier.size(52.dp),
-                            indicatorColor = MaterialTheme.colorScheme.primary
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(26.dp),
+                            strokeWidth = 2.5.dp,
+                            color = c.accent,
+                            trackColor = c.surfaceContainer,
                         )
                     }
-                }
 
-                Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(18.dp))
 
-                Text(
-                    stringResource(R.string.map_scanning_gps),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                if (total > 0) {
                     Text(
-                        stringResource(R.string.map_scanning_progress, processed, total),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = stringResource(R.string.map_scanning_gps),
+                        style = OneUi.type.sectionHeader.copy(fontWeight = FontWeight.SemiBold),
+                        color = c.onSurface,
+                        textAlign = TextAlign.Center
                     )
-                    Spacer(Modifier.height(20.dp))
-                    LinearWavyProgressIndicator(
-                        progress = { animatedProgress },
-                        wavelength = WavyProgressTokens.LinearWavelength,
-                        waveSpeed = WavyProgressTokens.CalmWaveSpeed,
-                        modifier = Modifier
-                            .fillMaxWidth(0.6f)
-                            .height(10.dp),
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    )
-                } else {
-                    Text(
-                        stringResource(R.string.map_preparing_index),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+
+                    Spacer(Modifier.height(6.dp))
+
+                    if (total > 0) {
+                        Text(
+                            text = stringResource(R.string.map_scanning_progress, processed, total),
+                            style = OneUi.type.listSecondary.copy(fontFeatureSettings = "tnum"),
+                            color = c.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        LinearProgressIndicator(
+                            progress = { animatedProgress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(CircleShape),
+                            color = c.accent,
+                            trackColor = c.surfaceContainer,
+                            strokeCap = StrokeCap.Round,
+                            drawStopIndicator = {},
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(R.string.map_preparing_index),
+                            style = OneUi.type.listSecondary,
+                            color = c.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NoGeotaggedPhotosState(onBackClick: () -> Unit) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.map_title)) },
-                navigationIcon = {
-                    FilledTonalIconButton(onClick = onBackClick) {
-                        Icon(ImageVector.vectorResource(R.drawable.ic_ms_arrow_back), contentDescription = stringResource(R.string.action_back))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-    ) { paddingValues ->
+    val c = OneUi.colors
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(c.background)
+    ) {
+        OneUiMapSubpageHeader(
+            title = stringResource(R.string.map_title),
+            onBackClick = onBackClick,
+        )
         Box(
-            modifier = Modifier.fillMaxSize().padding(paddingValues),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
             PhotonEmptyState(
-                icon = ImageVector.vectorResource(R.drawable.ic_ms_location_on),
+                icon = ImageVector.vectorResource(OneUiIcons.Location),
                 title = stringResource(R.string.map_no_location_title),
                 subtitle = stringResource(R.string.map_no_location_desc),
-                shape = RoundedCornerShape(24.dp)
+                shape = OneUiShapes.Card
             )
         }
     }

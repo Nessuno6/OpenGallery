@@ -756,7 +756,12 @@ fun CollageScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        ContainedLoadingIndicator(modifier = Modifier.size(56.dp))
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(40.dp),
+                            strokeWidth = 3.dp,
+                            color = OneUi.colors.accent,
+                            trackColor = OneUi.colors.surfaceContainer
+                        )
                         Text(
                             text = stringResource(R.string.collage_rendering),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),

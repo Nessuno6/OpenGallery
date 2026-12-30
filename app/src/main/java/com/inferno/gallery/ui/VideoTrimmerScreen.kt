@@ -1496,13 +1496,16 @@ fun VideoTrimmerScreen(
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        LinearWavyProgressIndicator(
+                        androidx.compose.material3.LinearProgressIndicator(
                             progress = { trimProgress.coerceIn(0f, 1f) },
-                            wavelength = WavyProgressTokens.LinearWavelength,
-                            waveSpeed = WavyProgressTokens.CalmWaveSpeed,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(10.dp)
+                                .height(6.dp)
+                                .clip(CircleShape),
+                            color = OneUi.colors.accent,
+                            trackColor = OneUi.colors.surfaceContainer,
+                            strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
+                            drawStopIndicator = {}
                         )
                         Text(
                             text = "${(trimProgress * 100).roundToInt()}%",

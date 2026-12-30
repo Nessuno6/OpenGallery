@@ -48,6 +48,7 @@ internal interface SiProviderBackend {
 
     fun queryStats(): StatsRow?
     fun querySearch(query: String, type: String?, semantic: Boolean, limit: Int): List<SiMediaHit>
+    fun queryRecentPhotos(limit: Int): List<SiMediaHit> = emptyList()
     fun queryDescribe(uri: String?, path: String?, itemId: String?, preferAi: Boolean): DescribeRow?
     fun queryPeople(includeHidden: Boolean, includeSingleDay: Boolean): List<SiPerson>
     fun queryPersonPhotos(personId: Long, limit: Int): List<SiPersonPhoto>
@@ -220,6 +221,24 @@ class SystemIntelligenceClient internal constructor(
         }
 
         mergeAndRankHits(collected, safeLimit)
+    }
+
+    /**
+     * Fetches recent indexed photos from System Intelligence (`content://.../photos?limit=...`)
+     * including pre-indexed EXIF GPS (`lat`, `lng`), tags, and OCR text.
+     */
+    suspend fun getIndexedPhotos(limit: Int = MAX_PROVIDER_LIMIT): List<SiMediaHit> = withContext(ioDispatcher) {
+        if (!backend.isInstalled() || !backend.hasRuntimePermission()) return@withContext emptyList()
+        val safeLimit = limit.coerceIn(1, MAX_PROVIDER_LIMIT)
+        try {
+            backend.queryRecentPhotos(safeLimit)
+        } catch (se: SecurityException) {
+            Log.w(TAG, "System Intelligence getIndexedPhotos blocked: ${se.message}")
+            emptyList()
+        } catch (t: Throwable) {
+            Log.w(TAG, "System Intelligence getIndexedPhotos failed", t)
+            emptyList()
+        }
     }
 
     /**
@@ -1181,6 +1200,39 @@ private class AndroidSiProviderBackend(
             appendQueryParameter("limit", limit.toString())
         }.build()
 
+        val cursor = appContext.contentResolver.query(uri, null, null, null, null) ?: return emptyList()
+        return cursor.use { c ->
+            val out = ArrayList<SiMediaHit>(c.count.coerceAtLeast(0))
+            while (c.moveToNext()) {
+                val itemId = c.strCol("id")
+                val uriStr = c.strCol("uri")
+                out += SiMediaHit(
+                    itemId = itemId,
+                    mediaStoreId = SystemIntelligenceClient.parseMediaStoreId(itemId, uriStr),
+                    type = c.strCol("type"),
+                    title = c.strCol("title"),
+                    subtitle = c.strCol("subtitle"),
+                    shortDescription = c.strCol("short_description"),
+                    bodyText = c.strCol("body_text"),
+                    tags = c.strCol("tags"),
+                    uri = uriStr,
+                    mimeType = c.strCol("mime_type"),
+                    path = c.strCol("path"),
+                    timestampMs = c.longCol("timestamp_ms"),
+                    lat = c.doubleColOrNull("lat"),
+                    lng = c.doubleColOrNull("lng"),
+                    score = c.doubleColOrNull("score") ?: 0.0,
+                    matchSource = c.strCol("match_source"),
+                )
+            }
+            out
+        }
+    }
+
+    override fun queryRecentPhotos(limit: Int): List<SiMediaHit> {
+        val uri = uriFor("photos").apply {
+            appendQueryParameter("limit", limit.toString())
+        }.build()
         val cursor = appContext.contentResolver.query(uri, null, null, null, null) ?: return emptyList()
         return cursor.use { c ->
             val out = ArrayList<SiMediaHit>(c.count.coerceAtLeast(0))

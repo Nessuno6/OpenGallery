@@ -3316,12 +3316,43 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             _gpsScanState.value = GpsScanState.Scanning(0, 0)
             try {
+                // 1. Instant hydration from System Intelligence's already-indexed photo GPS coordinates
+                val useSi = settingsRepository.useSystemIntelligenceFlow.first()
+                if (useSi && _siStatus.value.isConnected) {
+                    val siPhotos = siClient.getIndexedPhotos(limit = 500)
+                    val siCoordsById = HashMap<Long, Pair<Double, Double>>()
+                    for (hit in siPhotos) {
+                        val id = hit.mediaStoreId ?: continue
+                        val lat = hit.lat ?: continue
+                        val lng = hit.lng ?: continue
+                        if (lat != 0.0 || lng != 0.0) {
+                            siCoordsById[id] = lat to lng
+                        }
+                    }
+                    if (siCoordsById.isNotEmpty()) {
+                        val hydrated = database.mediaDao().getMediaByIdsListChunked(siCoordsById.keys.toList())
+                            .mapNotNull { entity ->
+                                val coords = siCoordsById[entity.id] ?: return@mapNotNull null
+                                if (entity.latitude == null || entity.longitude == null) {
+                                    entity.copy(latitude = coords.first, longitude = coords.second)
+                                } else null
+                            }
+                        if (hydrated.isNotEmpty()) {
+                            database.mediaDao().insertAll(hydrated)
+                        }
+                        // Populate map immediately so user never waits on a blocking EXIF scan!
+                        loadGeotaggedMedia()
+                    }
+                }
+
+                // 2. Backfill any remaining local photos in batches, refreshing map after the first hits
                 val needsGps = database.mediaDao().getMediaNeedingGps()
                 val total = needsGps.size
 
                 if (total > 0) {
                     val batchSize = 100
                     var processed = 0
+                    var publishedInitialBatch = _geotaggedMedia.value.isNotEmpty()
 
                     for (batch in needsGps.chunked(batchSize)) {
                         val updates = batch.mapNotNull { entity ->
@@ -3339,6 +3370,10 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
                         if (updates.isNotEmpty()) {
                             database.mediaDao().insertAll(updates)
+                            if (!publishedInitialBatch) {
+                                publishedInitialBatch = true
+                                loadGeotaggedMedia()
+                            }
                         }
 
                         processed += batch.size
@@ -3346,7 +3381,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
 
-                // Load geotagged results & trigger reverse geocoding to populate Places Carousel
+                // Load final geotagged results & trigger reverse geocoding to populate Places Carousel
                 loadGeotaggedMedia()
                 val geocodeRequest = androidx.work.OneTimeWorkRequestBuilder<ReverseGeocodeWorker>().build()
                 WorkManager.getInstance(getApplication()).enqueueUniqueWork(
