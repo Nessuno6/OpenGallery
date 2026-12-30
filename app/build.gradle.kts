@@ -19,8 +19,8 @@ android {
         applicationId = "com.nessuno6.opengallery"
         minSdk = 31
         targetSdk = 37
-        versionCode = 30
-        versionName = "4.5.0"
+        versionCode = 31
+        versionName = "4.5.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         

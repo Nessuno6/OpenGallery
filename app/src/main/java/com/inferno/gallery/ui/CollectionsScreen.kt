@@ -1346,28 +1346,29 @@ private fun OneUiMapPreviewCard(
                         tileDownloadThreads = 6
                     }
                 }
-                val voyagerTiles = org.osmdroid.tileprovider.tilesource.XYTileSource(
-                    if (c.isDark) "CartoDB_Dark" else "CartoDB_Voyager",
+                val esriTileSource = object : org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase(
+                    if (c.isDark) "Esri_Dark_Gray" else "Esri_World_Street",
                     0,
-                    19,
+                    if (c.isDark) 16 else 19,
                     256,
-                    ".png",
-                    if (c.isDark) {
-                        arrayOf(
-                            "https://a.basemaps.cartocdn.com/dark_all/",
-                            "https://b.basemaps.cartocdn.com/dark_all/",
-                            "https://c.basemaps.cartocdn.com/dark_all/"
-                        )
-                    } else {
-                        arrayOf(
-                            "https://a.basemaps.cartocdn.com/rastertiles/voyager/",
-                            "https://b.basemaps.cartocdn.com/rastertiles/voyager/",
-                            "https://c.basemaps.cartocdn.com/rastertiles/voyager/"
-                        )
+                    "",
+                    arrayOf(
+                        if (c.isDark) {
+                            "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/"
+                        } else {
+                            "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/"
+                        }
+                    )
+                ) {
+                    override fun getTileURLString(pMapTileIndex: Long): String {
+                        val z = org.osmdroid.util.MapTileIndex.getZoom(pMapTileIndex)
+                        val y = org.osmdroid.util.MapTileIndex.getY(pMapTileIndex)
+                        val x = org.osmdroid.util.MapTileIndex.getX(pMapTileIndex)
+                        return "$baseUrl$z/$y/$x"
                     }
-                )
+                }
                 org.osmdroid.views.MapView(ctx).apply {
-                    setTileSource(voyagerTiles)
+                    setTileSource(esriTileSource)
                     setMultiTouchControls(false)
                     isTilesScaledToDpi = true
                     zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)

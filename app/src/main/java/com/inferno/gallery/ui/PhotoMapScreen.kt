@@ -102,10 +102,11 @@ import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
 import org.osmdroid.events.ZoomEvent
+import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
-import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
+import org.osmdroid.util.MapTileIndex
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
@@ -233,29 +234,42 @@ fun PhotoMapScreen(
             var isSearchActive by remember { mutableStateOf(false) }
             var searchQuery by remember { mutableStateOf("") }
 
-            // 0 = Clean Voyager (Samsung-like light), 1 = Dark Matter, 2 = Terrain, 3 = Classic OSM
+            // 0 = Clean Street (Esri ArcGIS — fast, zero API key, clean Google/Samsung look),
+            // 1 = Dark Gray (Esri ArcGIS), 2 = Terrain (OpenTopo), 3 = Classic OSM (Mapnik)
             var mapStyle by remember(c.isDark) { mutableIntStateOf(if (c.isDark) 1 else 0) }
-            val voyagerTileSource = remember {
-                XYTileSource(
-                    "CartoDB_Voyager", 0, 19, 256, ".png",
-                    arrayOf(
-                        "https://a.basemaps.cartocdn.com/rastertiles/voyager/",
-                        "https://b.basemaps.cartocdn.com/rastertiles/voyager/",
-                        "https://c.basemaps.cartocdn.com/rastertiles/voyager/",
-                        "https://d.basemaps.cartocdn.com/rastertiles/voyager/"
-                    )
-                )
+            val esriStreetTileSource = remember {
+                object : OnlineTileSourceBase(
+                    "Esri_World_Street",
+                    0,
+                    19,
+                    256,
+                    "",
+                    arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/")
+                ) {
+                    override fun getTileURLString(pMapTileIndex: Long): String {
+                        val z = MapTileIndex.getZoom(pMapTileIndex)
+                        val y = MapTileIndex.getY(pMapTileIndex)
+                        val x = MapTileIndex.getX(pMapTileIndex)
+                        return "$baseUrl$z/$y/$x"
+                    }
+                }
             }
-            val darkTileSource = remember {
-                XYTileSource(
-                    "CartoDB_Dark", 0, 19, 256, ".png",
-                    arrayOf(
-                        "https://a.basemaps.cartocdn.com/dark_all/",
-                        "https://b.basemaps.cartocdn.com/dark_all/",
-                        "https://c.basemaps.cartocdn.com/dark_all/",
-                        "https://d.basemaps.cartocdn.com/dark_all/"
-                    )
-                )
+            val esriDarkTileSource = remember {
+                object : OnlineTileSourceBase(
+                    "Esri_Dark_Gray",
+                    0,
+                    16,
+                    256,
+                    "",
+                    arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/")
+                ) {
+                    override fun getTileURLString(pMapTileIndex: Long): String {
+                        val z = MapTileIndex.getZoom(pMapTileIndex)
+                        val y = MapTileIndex.getY(pMapTileIndex)
+                        val x = MapTileIndex.getX(pMapTileIndex)
+                        return "$baseUrl$z/$y/$x"
+                    }
+                }
             }
 
             // Optional search filtering off the main thread
@@ -381,10 +395,10 @@ fun PhotoMapScreen(
             LaunchedEffect(mapStyle, mapView) {
                 val map = mapView ?: return@LaunchedEffect
                 val source = when (mapStyle) {
-                    1 -> darkTileSource
+                    1 -> esriDarkTileSource
                     2 -> TileSourceFactory.OpenTopo
                     3 -> TileSourceFactory.MAPNIK
-                    else -> voyagerTileSource
+                    else -> esriStreetTileSource
                 }
                 map.setTileSource(source)
                 map.invalidate()
@@ -661,7 +675,7 @@ fun PhotoMapScreen(
                     AndroidView(
                         factory = { ctx ->
                             MapView(ctx).apply {
-                                setTileSource(if (c.isDark) darkTileSource else voyagerTileSource)
+                                setTileSource(if (c.isDark) esriDarkTileSource else esriStreetTileSource)
                                 setMultiTouchControls(true)
                                 setUseDataConnection(true)
                                 isTilesScaledToDpi = true
